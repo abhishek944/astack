@@ -23,8 +23,28 @@ Explain each package independently. Name blockers such as `version-published`, `
 
 ## Publication boundary
 
-Publication happens only through `.github/workflows/publish.yml` on explicit `workflow_dispatch`. The dispatch inputs are the authorization record: exact `package`, exact `version`, and full immutable 40-character `commit`. The workflow checks out that commit, verifies the package and registry state, installs and builds only that package, verifies the tarball, and publishes with npm trusted publishing OIDC. Drift reports, tags, branch pushes, and agents never start it.
+Publication happens only through `.github/workflows/publish.yml` on explicit `workflow_dispatch`. The dispatch inputs are the exact `package`, exact `version`, and full immutable 40-character `commit`. The workflow checks out that commit, verifies the package and registry state, installs and builds only that package, verifies the tarball, and publishes with npm trusted publishing OIDC.
 
-This skill is guidance, not a trust boundary. Do not dispatch the workflow, publish locally, supply an OTP, create a token, change npm account permissions, or ask the user for a secret unless the current request explicitly authorizes that exact action. When publication is explicitly requested, prepare the three input values and direct the human to GitHub; the `npm-publish` environment may require reviewer approval.
+The user's explicit authorization is required before any dispatch. Drift reports, tags, branch pushes, status checks, and agent inference never authorize or start a publication. When the user explicitly authorizes publishing a named package and version, the assistant may dispatch the workflow itself instead of handing the step back to the user. First re-run the read-only status check for that package, verify the exact target with:
 
-For setup details and the exact human-owned npm trust/bootstrap steps, read `docs/RELEASING.md` in the Astack repository. Never put tokens or secrets in the repository, a workflow file, or task notes.
+```bash
+node scripts/release-status.mjs \
+  --verify-target \
+  --package <package-directory> \
+  --version <exact-version> \
+  --commit <full-40-character-sha> \
+  --format json
+```
+
+Then dispatch with the same three values:
+
+```bash
+gh workflow run publish.yml --repo abhishek944/astack --ref main \
+  -f package=<package-directory> -f version=<exact-version> -f commit=<full-40-character-sha>
+```
+
+Use the remote ref that contains the workflow; `main` is the normal ref. Confirm the returned run URL and report it. If the user has not named the exact package and version, prepare the candidate from release status and ask for that decision before dispatching. Do not dispatch merely because a package is publishable, and do not publish several packages under one authorization.
+
+This skill is guidance, not a trust boundary. Never publish locally, supply an OTP, create a token, change npm account permissions, or ask the user for a secret as part of workflow publishing; OIDC trusted publishing replaces those credentials. The `npm-publish` environment may require reviewer approval; never bypass it. First-publish bootstrap remains a human-owned npm account action. Never put tokens or secrets in the repository, a workflow file, or task notes.
+
+For setup details and the exact human-owned npm trust/bootstrap steps, read `docs/RELEASING.md` in the Astack repository.

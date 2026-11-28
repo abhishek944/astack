@@ -1,9 +1,10 @@
 name: Publish Astack package
 
-# Dispatching this workflow is the human authorization to publish exactly one
-# package at one immutable commit. Configure required reviewers on the
-# npm-publish environment for a second human gate before the publish step.
-# Drift reports never trigger this workflow.
+# An authorized workflow_dispatch publishes exactly one package at one immutable
+# commit. A user may dispatch it directly or explicitly authorize an assistant
+# to dispatch it. Configure required reviewers on the npm-publish environment
+# for a second human gate before the publish step. Drift reports never trigger
+# this workflow.
 
 on:
   workflow_dispatch:
@@ -181,5 +182,5 @@ jobs:
             echo "- Immutable commit: \`$COMMIT\`"
             echo "- Result: \${{ job.status }}"
             echo
-            echo "This run was started by workflow dispatch. No drift report or agent decision can start it."
+            echo "This run was started by an authorized workflow dispatch; an assistant may dispatch it only with explicit user authorization. No drift report, tag, branch push, or agent inference can start it."
           } >> "$GITHUB_STEP_SUMMARY"

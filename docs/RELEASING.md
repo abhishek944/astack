@@ -1,6 +1,6 @@
 # Astack releases
 
-Astack publishes each package independently. The root is private and has no npm workspaces or shared lockfile. Release status is read-only; publication is a separate, human-dispatched GitHub Actions run.
+Astack publishes each package independently. The root is private and has no npm workspaces or shared lockfile. Release status is read-only; publication is a separate GitHub Actions run started only by an explicit workflow dispatch, either by a user or by an assistant with that user's explicit authorization.
 
 ## Check release state
 
@@ -52,9 +52,9 @@ Remote state does not change local `publishable`, but it is reported separately 
 
 ## Publish with GitHub Actions
 
-The workflow is `.github/workflows/publish.yml`. It has no automatic triggers. Drift detection, tags, branch pushes, agents, and status checks cannot start a publication.
+The workflow is `.github/workflows/publish.yml`. It has no automatic triggers. Drift detection, tags, branch pushes, status checks, and agent inference cannot start a publication.
 
-A maintainer starts publication by selecting **Run workflow** and supplying:
+Publication requires an explicit user request naming the exact package and version. The user may select **Run workflow**, or may explicitly authorize the assistant to dispatch the same workflow. Before an assistant dispatch, the assistant must re-run release status and validate the exact target with `node scripts/release-status.mjs --verify-target --package <package> --version <version> --commit <40-character-sha> --format json`. The dispatch inputs are:
 
 | Input | Meaning |
 | --- | --- |
@@ -62,7 +62,14 @@ A maintainer starts publication by selecting **Run workflow** and supplying:
 | `version` | Exact version in that directory's `package.json`. |
 | `commit` | Full immutable 40-character Git commit SHA to build and publish. |
 
-Dispatching the workflow is the publish authorization. The `npm-publish` environment provides an optional second human gate: configure required reviewers in GitHub repository settings before relying on it. The workflow checks out only that commit, verifies the manifest and registry state, installs and builds dependencies inside that package only, verifies `npm pack --dry-run --ignore-scripts --json` against the fresh build, then runs `npm publish --access public` with OIDC trusted publishing. It uses `contents: read` and `id-token: write`; it does not use `NODE_AUTH_TOKEN`, an OTP, or a long-lived npm token.
+The user's explicit request is the authorization; the workflow dispatch is the execution step. If the assistant is authorized to dispatch, it runs:
+
+```bash
+gh workflow run publish.yml --repo abhishek944/astack --ref main \
+  -f package=<package-directory> -f version=<exact-version> -f commit=<full-40-character-sha>
+```
+
+Use the remote ref that contains the workflow; `main` is the normal ref. Confirm the returned run URL and report it. Do not dispatch merely because a package is publishable, and do not publish several packages under one authorization. The `npm-publish` environment provides an optional second human gate: configure required reviewers in GitHub repository settings before relying on it. The workflow checks out only that commit, verifies the manifest and registry state, installs and builds dependencies inside that package only, verifies `npm pack --dry-run --ignore-scripts --json` against the fresh build, then runs `npm publish --access public` with OIDC trusted publishing. It uses `contents: read` and `id-token: write`; it does not use `NODE_AUTH_TOKEN`, an OTP, or a long-lived npm token.
 
 The workflow publishes one package per run. A failed or blocked package does not imply anything about other packages. Reruns with the same inputs stop if the version is already published.
 

@@ -72,7 +72,7 @@ The tables below list the current source-of-record surface: registered tool name
 | `computer-use` | Operate desktop apps through the local Cua Driver with accessibility elements and verified outcomes. | `/skill:computer-use` |
 | `implement` | Coordinate tracked work with artifact paths, ownership decisions, and discovery/invocation of the local commit skill. | `/skill:implement` |
 | `push` | Push existing local commits to an explicitly authorized remote and ref after applicable checks; never commits, merges, tags, releases, or force-pushes. | Manual only: `/skill:push` (`disable-model-invocation: true`). |
-| `release-status` | Check local and GitHub `main` versions against npm with the read-only CLI and explain the dispatch-only trusted publishing workflow. | `/skill:release-status` |
+| `release-status` | Check local and GitHub `main` versions against npm with the read-only CLI and explain the user-authorized, dispatch-only trusted publishing workflow. | `/skill:release-status` |
 | `retro` | Run a retrospective on a coding session. | Manual only: `/skill:retro` (`disable-model-invocation: true`). |
 | `talk-human` | Write clear, beginner-oriented user-facing messages. | `/skill:talk-human` |
 | `typescript-best-practices` | Apply type-system rules to TypeScript work: discriminated unions, branded types, boundary validation, exhaustive variants, and schema-derived types. | `/skill:typescript-best-practices` |
@@ -122,7 +122,7 @@ npm run build
 npm pack --dry-run      # inspect published tarball contents
 ```
 
-Install and upgrade behavior is unchanged: `package.json` names, versions, `exports`, `bin`, `files`, `pi`, `dependencies`, and `peerDependencies` are the originals. Check publication readiness with `npm run release:status` from the repository root. Publication runs only through the explicit GitHub Actions dispatch described in [docs/RELEASING.md](docs/RELEASING.md); no drift report or agent decision publishes a package.
+Install and upgrade behavior is unchanged: `package.json` names, versions, `exports`, `bin`, `files`, `pi`, `dependencies`, and `peerDependencies` are the originals. Check publication readiness with `npm run release:status` from the repository root. Publication runs only through the explicit GitHub Actions dispatch described in [docs/RELEASING.md](docs/RELEASING.md); an assistant may dispatch it after the user authorizes the exact package and version, but no drift report or agent inference publishes a package by itself.
 
 ## Workspace checks
 
@@ -144,7 +144,7 @@ node scripts/check.mjs --all   # npm run check plus the skills check
 
 Current Pi installations keep working because the original repositories remain in place. Distribution paths are unchanged except for the pi-ask consolidation into pi-research:
 
-- Published on npm: `pi install npm:@abhishek944/pi-classifier`, `pi-image-gen`, `pi-loop-monitor`, `pi-tasks`. The registry version may be older than the local `package.json`; publishing is manual and was not performed during migration. The published `@abhishek944/pi-ask` package still installs, but this checkout replaces it with `pi-research`.
+- Published on npm: `pi install npm:@abhishek944/pi-classifier`, `pi-image-gen`, `pi-loop-monitor`, `pi-tasks`. The registry version may be older than the local `package.json`; publishing requires explicit user authorization through the dispatch workflow and was not performed during migration. The published `@abhishek944/pi-ask` package still installs, but this checkout replaces it with `pi-research`.
 - Not published on npm: `pi-decisions`, `pi-firstmate`, `pi-grill-me`, `pi-herdr`, `pi-research`, `pi-review`, `pi-schedulers`, and `pi-visuals` install from a local checkout, for example `pi install ./astack/packages/<package>` or the original checkout path. `pi-grill-me`, `pi-review`, and `pi-visuals` are skill-only packages; they have no extension code or runtime tools. `pi-research` bundles the `/ask` extension, its reusable read-only guard, and the research, read-flows, and design-council skills.
 - Git sources target a repository URL as a whole; Pi has no subdirectory syntax for `pi install git:`. Do not point a git install at Astack expecting a nested package.
 
