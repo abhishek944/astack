@@ -102,6 +102,8 @@ These steps need a human with npm and GitHub account access. No token, OTP, or s
 
 If a publish fails with `ENEEDAUTH`, check the exact workflow filename, `id-token: write`, GitHub-hosted runner, `repository.url`, and trusted-publisher fields before changing anything else. Do not retry an uncertain publish blindly; re-read the registry state first.
 
+The workflow publishes with `npm publish --access public --loglevel verbose` so the real OIDC failure appears in the workflow log. A line such as `npm verbose oidc Failed token exchange request with body message: OIDC token exchange error - package not found` means npm has no trusted-publisher configuration matching the GitHub token; it does not mean the package is absent from the registry. For `publish.yml`, the matching GitHub Actions publisher on each package must use owner `abhishek944`, repository `astack`, workflow filename `publish.yml`, environment `npm-publish`, and the `npm publish` allowed action. Configurations created after 2026-09-03 do not permit direct publishing unless that action is selected. Existing configurations cannot be edited; delete and recreate a mismatched one.
+
 ## Repository metadata
 
 Every publishable package declares:
