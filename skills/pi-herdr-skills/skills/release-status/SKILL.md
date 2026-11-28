@@ -25,7 +25,9 @@ Explain each package independently. Name blockers such as `version-published`, `
 
 Publication happens only through `.github/workflows/publish.yml` on explicit `workflow_dispatch`. The dispatch inputs are the exact `package`, exact `version`, and full immutable 40-character `commit`. The workflow checks out that commit, verifies the package and registry state, installs and builds only that package, verifies the tarball, and publishes with npm trusted publishing OIDC.
 
-The user's explicit authorization is required before any dispatch. Drift reports, tags, branch pushes, status checks, and agent inference never authorize or start a publication. When the user explicitly authorizes publishing a named package and version, the assistant may dispatch the workflow itself instead of handing the step back to the user. First re-run the read-only status check for that package, verify the exact target with:
+The user's explicit authorization is required before any dispatch. Authorization may name one exact package and version or define an explicitly bounded batch, such as publishing all eligible extensions. Drift reports, tags, branch pushes, status checks, and agent inference never authorize or start a publication. When the user authorizes a specific target or a bounded batch, the assistant may dispatch the workflow itself instead of handing the step back to the user.
+
+For each target, re-run the read-only status check from the checkout that will be dispatched and resolve the exact `package`, `version`, and full immutable 40-character `commit`. For a bounded batch, include only packages inside the authorized scope that have no blockers; exclude unpublished bootstrap cases, `version-published`, `registry-ahead`, `check-failed`, `dirty-tree`, `private-skipped`, and unavailable lookups. A fresh report resolves targets; it is not authorization by itself. Verify each target with:
 
 ```bash
 node scripts/release-status.mjs \
@@ -43,7 +45,7 @@ gh workflow run publish.yml --repo abhishek944/astack --ref main \
   -f package=<package-directory> -f version=<exact-version> -f commit=<full-40-character-sha>
 ```
 
-Use the remote ref that contains the workflow; `main` is the normal ref. Confirm the returned run URL and report it. If the user has not named the exact package and version, prepare the candidate from release status and ask for that decision before dispatching. Do not dispatch merely because a package is publishable, and do not publish several packages under one authorization.
+Use the remote ref that contains the workflow; `main` is the normal ref. Confirm the returned run URL. For a batch, repeat target validation and dispatch once per eligible package; one authorization can cover several dispatches, but each run publishes exactly one package at one commit. Do not let a blocker on one package loosen the checks for another. Report per-package version, commit, run URL, outcome, and any skipped or blocked reason. If the authorization wording is open-ended or its scope cannot be resolved from fresh status, ask for a precise boundary before dispatching.
 
 This skill is guidance, not a trust boundary. Never publish locally, supply an OTP, create a token, change npm account permissions, or ask the user for a secret as part of workflow publishing; OIDC trusted publishing replaces those credentials. The `npm-publish` environment may require reviewer approval; never bypass it. First-publish bootstrap remains a human-owned npm account action. Never put tokens or secrets in the repository, a workflow file, or task notes.
 

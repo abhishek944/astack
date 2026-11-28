@@ -122,7 +122,7 @@ npm run build
 npm pack --dry-run      # inspect published tarball contents
 ```
 
-Install and upgrade behavior is unchanged: `package.json` names, versions, `exports`, `bin`, `files`, `pi`, `dependencies`, and `peerDependencies` are the originals. Check publication readiness with `npm run release:status` from the repository root. Publication runs only through the explicit GitHub Actions dispatch described in [docs/RELEASING.md](docs/RELEASING.md); an assistant may dispatch it after the user authorizes the exact package and version, but no drift report or agent inference publishes a package by itself.
+Install and upgrade behavior is unchanged: `package.json` names, versions, `exports`, `bin`, `files`, `pi`, `dependencies`, and `peerDependencies` are the originals. Check publication readiness with `npm run release:status` from the repository root. Publication runs only through the explicit GitHub Actions dispatch described in [docs/RELEASING.md](docs/RELEASING.md); an assistant may dispatch it after the user authorizes a bounded scope, such as one exact package and version or all eligible extensions, but no drift report or agent inference publishes a package by itself.
 
 ## Workspace checks
 
