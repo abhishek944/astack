@@ -168,7 +168,7 @@ jobs:
         run: |
           set -euo pipefail
           echo "Publishing $PACKAGE@$VERSION from $COMMIT to $(npm config get registry)"
-          npm publish --access public
+          npm publish --access public --loglevel verbose
 
       - name: Write publication summary
         if: always()
