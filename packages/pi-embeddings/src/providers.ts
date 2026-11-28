@@ -1,4 +1,5 @@
 import { getEncoding } from 'js-tiktoken';
+import { VertexProvider, vertexEmbeddingSpace } from './vertex-provider.js';
 import { EmbeddingsError } from './errors.js';
 import {
   EMBEDDING_DOCUMENT_PREFIX,
@@ -154,6 +155,10 @@ export function routeDiagnostics(settings: EmbeddingSettings, route: EmbeddingRo
     case 'gemini':
       if (trim(settings.providers?.gemini?.apiKey) === undefined && trim(process.env.GEMINI_API_KEY) === undefined)
         add('gemini-key-unconfigured');
+      break;
+    case 'vertex':
+      if (settings.providers?.vertex === undefined) add('vertex-configuration-unconfigured');
+      // Provider-free diagnostics cannot establish ADC, IAM, quota or live model availability.
       break;
   }
   return diagnostics;
@@ -599,6 +604,11 @@ export async function acquireProvider({
         release: noRelease,
       };
     }
+    case 'vertex': {
+      const configured = settings.providers?.vertex;
+      if (configured === undefined) throw new EmbeddingsError('configuration-invalid');
+      return { provider: new VertexProvider(configured), release: noRelease };
+    }
     case 'gemini': {
       const configured = settings.providers?.gemini;
       return {
@@ -630,6 +640,11 @@ export const spaceForRoute = (
       return SARVAM_EMBEDDING_SPACE;
     case 'cloudflare':
       return cloudflareEmbeddingSpace(settings?.providers?.cloudflare?.pooling ?? 'mean');
+    case 'vertex': {
+      const configured = settings?.providers?.vertex;
+      if (configured === undefined) throw new EmbeddingsError('configuration-invalid');
+      return vertexEmbeddingSpace(configured);
+    }
     case 'gemini':
       return geminiEmbeddingSpace({
         dimensions: settings?.providers?.gemini?.dimensions ?? DEFAULT_GEMINI_DIMENSIONS,

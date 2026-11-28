@@ -9,7 +9,7 @@ import {
   createEmbeddingsRuntimeWithDiagnostics,
   type EmbeddingsRuntimeWithDiagnostics,
 } from './runtime.js';
-import { loadEmbeddingSettings, validateEmbeddingSettings } from './settings.js';
+import { configuredDefault, loadEmbeddingSettings } from './settings.js';
 import { updateProjectEmbeddingSettings } from './settings-write.js';
 import {
   EMBEDDINGS_SETTINGS_KEY,
@@ -179,7 +179,7 @@ export default function piEmbeddingsExtension(pi: ExtensionAPI): void {
         if (command === 'use') {
           if (parts.length !== 3) throw new EmbeddingsError('configuration-invalid');
           const route: EmbeddingRoute = { provider: parts[1] as EmbeddingRoute['provider'], model: parts[2] ?? '' };
-          validateEmbeddingSettings({ default: route });
+          configuredDefault({ default: route });
           await updateProjectEmbeddingSettings({
             cwd: ctx.cwd,
             projectTrusted: isProjectTrusted(ctx),

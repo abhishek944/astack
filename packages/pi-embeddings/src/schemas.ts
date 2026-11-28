@@ -22,6 +22,7 @@ export const EMBEDDING_ROUTE_IDS = [
   'openrouter',
   'cloudflare',
   'gemini',
+  'vertex',
 ] as const;
 export type EmbeddingRouteId = (typeof EMBEDDING_ROUTE_IDS)[number];
 
@@ -71,6 +72,12 @@ const gatewayModelSchema = Type.Union([
 const openRouterModelSchema = Type.Literal('openai/text-embedding-3-small');
 const cloudflareModelSchema = Type.Literal('@cf/baai/bge-base-en-v1.5');
 const geminiModelSchema = Type.Literal(GEMINI_EMBEDDING_MODELS[0]);
+export const VERTEX_EMBEDDING_LOCATIONS = ['us', 'eu', 'global'] as const;
+const vertexLocationSchema = Type.Union([
+  Type.Literal('us'),
+  Type.Literal('eu'),
+  Type.Literal('global'),
+]);
 const geminiDimensionsSchema = Type.Integer({
   minimum: GEMINI_EMBEDDING_MIN_DIMENSIONS,
   maximum: GEMINI_EMBEDDING_MAX_DIMENSIONS,
@@ -151,6 +158,7 @@ const embeddingProviderSchema = Type.Union([
   Type.Literal('openrouter'),
   Type.Literal('cloudflare'),
   Type.Literal('gemini'),
+  Type.Literal('vertex'),
 ]);
 
 export const embeddingRouteSchema = Type.Object(
@@ -165,6 +173,26 @@ const spaceCommon = {
   format: Type.Literal(EMBEDDING_FORMAT_VERSION),
   prefix: Type.Literal(EMBEDDING_DOCUMENT_PREFIX),
   normalization: Type.Literal(EMBEDDING_NORMALIZATION_VERSION),
+};
+
+const geminiSpaceCommon = {
+  format: Type.Literal(EMBEDDING_FORMAT_VERSION),
+  prefix: Type.Union([
+    Type.Literal('title: none | text: '),
+    Type.Literal('task: search result | query: '),
+    Type.Literal('task: question answering | query: '),
+    Type.Literal('task: fact checking | query: '),
+    Type.Literal('task: code retrieval | query: '),
+    Type.Literal('task: classification | query: '),
+    Type.Literal('task: clustering | query: '),
+    Type.Literal('task: sentence similarity | query: '),
+  ]),
+  normalization: Type.Literal(EMBEDDING_NORMALIZATION_VERSION),
+  model: geminiModelSchema,
+  revision: Type.Null(),
+  quantization: Type.Null(),
+  dimensions: geminiDimensionsSchema,
+  taskFormat: geminiTaskFormatSchema,
 };
 
 /**
@@ -210,25 +238,17 @@ export const embeddingSpaceSchema = Type.Union([
   ),
   Type.Object(
     {
-      format: Type.Literal(EMBEDDING_FORMAT_VERSION),
-      prefix: Type.Union([
-        Type.Literal('title: none | text: '),
-        Type.Literal('task: search result | query: '),
-        Type.Literal('task: question answering | query: '),
-        Type.Literal('task: fact checking | query: '),
-        Type.Literal('task: code retrieval | query: '),
-        Type.Literal('task: classification | query: '),
-        Type.Literal('task: clustering | query: '),
-        Type.Literal('task: sentence similarity | query: '),
-      ]),
-      normalization: Type.Literal(EMBEDDING_NORMALIZATION_VERSION),
+      ...geminiSpaceCommon,
       provider: Type.Literal('gemini'),
-      model: geminiModelSchema,
-      revision: Type.Null(),
-      quantization: Type.Null(),
       runtime: Type.Literal('gemini-api-v1beta'),
-      dimensions: geminiDimensionsSchema,
-      taskFormat: geminiTaskFormatSchema,
+    },
+    { additionalProperties: false }
+  ),
+  Type.Object(
+    {
+      ...geminiSpaceCommon,
+      provider: Type.Literal('vertex'),
+      runtime: Type.Literal('vertex-ai-v1'),
     },
     { additionalProperties: false }
   ),
@@ -305,6 +325,17 @@ export const embeddingSettingsSchema = Type.Object(
                 pooling: Type.Optional(
                   Type.Union([Type.Literal('mean'), Type.Literal('cls')])
                 ),
+              },
+              { additionalProperties: false }
+            )
+          ),
+          vertex: Type.Optional(
+            Type.Object(
+              {
+                project: Type.String({ minLength: 1, pattern: '^[a-zA-Z0-9_-]+$' }),
+                location: vertexLocationSchema,
+                dimensions: geminiDimensionsSchema,
+                taskFormat: geminiTaskFormatSchema,
               },
               { additionalProperties: false }
             )

@@ -23,6 +23,7 @@ const MODELS_BY_PROVIDER: Readonly<Record<EmbeddingRoute['provider'], readonly s
   openrouter: OPENROUTER_EMBEDDING_MODELS,
   cloudflare: CLOUDFLARE_EMBEDDING_MODELS,
   gemini: GEMINI_EMBEDDING_MODELS,
+  vertex: GEMINI_EMBEDDING_MODELS,
 };
 
 export const isEmbeddingSettings = (value: unknown): value is EmbeddingSettings =>
@@ -58,6 +59,9 @@ export function validateEmbeddingSettings(value: unknown): EmbeddingSettings {
     assertRoute(route, `fallback[${index}]`);
   for (const [index, route] of (value.compare ?? []).entries())
     assertRoute(route, `compare[${index}]`);
+  const routes = [value.default, ...(value.fallback ?? []), ...(value.compare ?? [])];
+  if (routes.some((route) => route.provider === 'vertex') && value.providers?.vertex === undefined)
+    return configuration('configuration-invalid');
   if (value.version !== undefined && value.version !== 1)
     return configuration('configuration-invalid');
   return value;

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, open, readFile, rename, unlink } from 'node:fs/promises';
 import { withFileMutationQueue } from '@earendil-works/pi-coding-agent';
 import { join, resolve } from 'node:path';
-import { validateEmbeddingSettings } from './settings.js';
+import { configuredDefault } from './settings.js';
 import { EMBEDDINGS_SETTINGS_KEY, type EmbeddingRoute } from './schemas.js';
 
 export class EmbeddingsSettingsWriteError extends Error {}
@@ -17,7 +17,7 @@ export function updateProjectEmbeddingSettings({
   projectTrusted: boolean;
   route: EmbeddingRoute;
 }): Promise<void> {
-  validateEmbeddingSettings({ default: route });
+  configuredDefault({ default: route });
   const settingsPath = resolve(cwd, '.pi', 'settings.json');
   return withFileMutationQueue(settingsPath, () =>
     updateProjectEmbeddingSettingsNow({ cwd, projectTrusted, route })

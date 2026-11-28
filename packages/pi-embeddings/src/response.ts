@@ -28,6 +28,11 @@ const geminiEmbeddingResponseSchema = Type.Object({
   usageMetadata: Type.Object({ promptTokenCount: Type.Integer({ minimum: 0 }) }),
 });
 
+const vertexEmbeddingResponseSchema = Type.Object({
+  ...geminiEmbeddingResponseSchema.properties,
+  truncated: Type.Optional(Type.Boolean()),
+});
+
 const geminiCountTokensResponseSchema = Type.Object({
   totalTokens: Type.Integer({ minimum: 0 }),
 });
@@ -151,6 +156,24 @@ export function parseGeminiEmbeddingResponse(args: {
       billedTokens: null,
     },
   };
+}
+
+/** Vertex's explicit truncation flag is checked in addition to the exact preflight token count. */
+export function parseVertexEmbeddingResponse(
+  args: Parameters<typeof parseGeminiEmbeddingResponse>[0]
+): ProviderBatchResult {
+  if (!Value.Check(vertexEmbeddingResponseSchema, args.response))
+    throw new EmbeddingsError('provider-response-invalid', {
+      knownUsage: { preparedInputTokens: args.preparedInputTokens },
+    });
+  if (args.response.truncated === true)
+    throw new EmbeddingsError('input-too-long', {
+      knownUsage: {
+        providerReportedInputTokens: args.response.usageMetadata.promptTokenCount,
+        preparedInputTokens: args.preparedInputTokens,
+      },
+    });
+  return parseGeminiEmbeddingResponse(args);
 }
 
 /** Cloudflare Workers AI `/ai/run` wraps ordered vectors without usage in the REST API envelope. */

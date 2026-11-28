@@ -1,7 +1,7 @@
 {
   "name": "@abhishek944/pi-embeddings",
-  "version": "0.3.2",
-  "description": "Config-driven text embeddings for Pi and MCP with local, OpenAI, Sarvam, Gemini and gateway routes, ordered fallback and explicit comparisons.",
+  "version": "0.4.0",
+  "description": "Config-driven text embeddings for Pi and MCP with local, OpenAI, Sarvam, Gemini, Vertex ADC and gateway routes, ordered fallback and explicit comparisons.",
   "keywords": [
     "pi-package",
     "pi",
@@ -66,6 +66,7 @@
   "dependencies": {
     "@amaster.ai/pi-shared": "^0.1.10",
     "@modelcontextprotocol/sdk": "1.32.1",
+    "google-auth-library": "10.9.1",
     "js-tiktoken": "1.0.21"
   },
   "peerDependencies": {
