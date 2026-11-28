@@ -10,6 +10,8 @@ import {
   DEFAULT_GEMINI_TASK_FORMAT,
   GEMINI_EMBEDDING_MODELS,
   GEMINI_TASK_PREFIXES,
+  OPENCODE_EMBEDDING_MODELS,
+  OPENCODE_GO_EMBEDDING_MODELS,
   OPENROUTER_EMBEDDING_MODELS,
   type EmbeddingContext,
   type EmbeddingRoute,
@@ -17,15 +19,24 @@ import {
   type EmbeddingSpace,
   type GeminiEmbeddingDimension,
   type GeminiEmbeddingTaskFormat,
+  type OpenCodeEmbeddingModel,
+  type OpenCodeGoEmbeddingModel,
+  type OpenCodeRouteId,
 } from './schemas.js';
 import { fixedOrigin, headerValueIsSafe, requestJson } from './provider-http.js';
 import { acquireLocalRuntime, LOCAL_EMBEDDING_SPACE, type AcquiredLocalRuntime } from './local-runtime.js';
-import type { EmbeddingsProvider, PreparedInput, ProviderBatchResult } from './provider-types.js';
+import type {
+  EmbeddingCredentialResolver,
+  EmbeddingsProvider,
+  PreparedInput,
+  ProviderBatchResult,
+} from './provider-types.js';
 import {
   parseBatchResponse,
   parseCloudflareBatchResponse,
   parseGeminiCountTokensResponse,
   parseGeminiEmbeddingResponse,
+  parseOpenCodeBatchResponse,
 } from './response.js';
 
 export const OPENAI_EMBEDDING_SPACE: EmbeddingSpace = Object.freeze({
@@ -85,6 +96,12 @@ export const geminiEmbeddingSpace = (config: {
     normalization: EMBEDDING_NORMALIZATION_VERSION,
   });
 
+export const OPENCODE_CONSOLE_EMBEDDINGS_URL =
+  'https://opencode.ai/inference/openai/v1/embeddings';
+export const OPENCODE_GO_EMBEDDINGS_URL =
+  'https://opencode.ai/inference/go/openai/v1/embeddings';
+const OPENCODE_USER_AGENT = 'pi-embeddings';
+
 const OPENAI_MODEL = 'text-embedding-3-small';
 const SARVAM_MODEL = 'embeddinggemma-2';
 const SARVAM_ORIGIN = 'https://api.sarvam.ai';
@@ -97,6 +114,51 @@ const OPENAI_MAX_INPUT_TOKENS = 8192;
 const OPENAI_MAX_REQUEST_INPUTS = 2048;
 const OPENAI_MAX_REQUEST_TOKENS = 300000;
 
+const isOneOf = <T extends string>(values: readonly T[], value: string): value is T =>
+  values.some((candidate) => candidate === value);
+
+export const opencodeEmbeddingSpace = (args: {
+  provider: OpenCodeRouteId;
+  model: string;
+  dimensions: number | null;
+}): EmbeddingSpace => {
+  const common: {
+    readonly revision: null;
+    readonly quantization: null;
+    readonly dimensions: number | null;
+    readonly format: typeof EMBEDDING_FORMAT_VERSION;
+    readonly prefix: typeof EMBEDDING_DOCUMENT_PREFIX;
+    readonly normalization: typeof EMBEDDING_NORMALIZATION_VERSION;
+  } = {
+    revision: null,
+    quantization: null,
+    dimensions: args.dimensions,
+    format: EMBEDDING_FORMAT_VERSION,
+    prefix: EMBEDDING_DOCUMENT_PREFIX,
+    normalization: EMBEDDING_NORMALIZATION_VERSION,
+  };
+  if (args.provider === 'opencode') {
+    if (!isOneOf<OpenCodeEmbeddingModel>(OPENCODE_EMBEDDING_MODELS, args.model))
+      throw new EmbeddingsError('configuration-invalid');
+    const space: EmbeddingSpace = {
+      ...common,
+      provider: 'opencode',
+      model: args.model,
+      runtime: 'opencode-console-embeddings-v1',
+    };
+    return Object.freeze(space);
+  }
+  if (!isOneOf<OpenCodeGoEmbeddingModel>(OPENCODE_GO_EMBEDDING_MODELS, args.model))
+    throw new EmbeddingsError('configuration-invalid');
+  const space: EmbeddingSpace = {
+    ...common,
+    provider: 'opencode-go',
+    model: args.model,
+    runtime: 'opencode-go-embeddings-v1',
+  };
+  return Object.freeze(space);
+};
+
 const trim = (value: string | undefined): string | undefined => {
   const trimmed = value?.trim();
   return trimmed === undefined || trimmed === '' ? undefined : trimmed;
@@ -104,13 +166,19 @@ const trim = (value: string | undefined): string | undefined => {
 
 export const routeKey = (route: EmbeddingRoute): string => `${route.provider}\u0000${route.model}`;
 
+export type OpenCodeCredentialAvailability = Readonly<Partial<Record<OpenCodeRouteId, boolean>>>;
+
 export type EmbeddingDiagnostic = Readonly<{
   readonly code: string;
   readonly severity: 'error' | 'warning' | 'info';
 }>;
 
 /** Diagnostics are provider-free and never contain keys, origins or model paths. */
-export function routeDiagnostics(settings: EmbeddingSettings, route: EmbeddingRoute): EmbeddingDiagnostic[] {
+export function routeDiagnostics(
+  settings: EmbeddingSettings,
+  route: EmbeddingRoute,
+  piCredentialAvailable: OpenCodeCredentialAvailability = {}
+): EmbeddingDiagnostic[] {
   const diagnostics: EmbeddingDiagnostic[] = [];
   const add = (code: string, severity: EmbeddingDiagnostic['severity'] = 'error'): void => {
     diagnostics.push({ code, severity });
@@ -156,6 +224,22 @@ export function routeDiagnostics(settings: EmbeddingSettings, route: EmbeddingRo
       if (trim(settings.providers?.gemini?.apiKey) === undefined && trim(process.env.GEMINI_API_KEY) === undefined)
         add('gemini-key-unconfigured');
       break;
+    case 'opencode':
+      if (
+        trim(settings.providers?.opencode?.apiKey) === undefined &&
+        trim(process.env.OPENCODE_API_KEY) === undefined &&
+        piCredentialAvailable.opencode !== true
+      )
+        add('opencode-key-unconfigured');
+      break;
+    case 'opencode-go':
+      if (
+        trim(settings.providers?.['opencode-go']?.apiKey) === undefined &&
+        trim(process.env.OPENCODE_API_KEY) === undefined &&
+        piCredentialAvailable['opencode-go'] !== true
+      )
+        add('opencode-go-key-unconfigured');
+      break;
     case 'vertex':
       if (settings.providers?.vertex === undefined) add('vertex-configuration-unconfigured');
       // Provider-free diagnostics cannot establish ADC, IAM, quota or live model availability.
@@ -175,6 +259,34 @@ const headerCredential = (configured: string | undefined, env: string | undefine
   if (!headerValueIsSafe(value)) throw new EmbeddingsError('configuration-invalid');
   return value;
 };
+
+const safeHeaderValue = (value: string): string => {
+  if (!headerValueIsSafe(value)) throw new EmbeddingsError('configuration-invalid');
+  return value;
+};
+
+/** Host-provided provider keys are read only when a route is acquired; errors never carry a value. */
+async function openCodeCredential(args: {
+  route: OpenCodeRouteId;
+  settings: EmbeddingSettings;
+  resolver: EmbeddingCredentialResolver | undefined;
+}): Promise<string> {
+  const configured =
+    args.route === 'opencode'
+      ? args.settings.providers?.opencode?.apiKey
+      : args.settings.providers?.['opencode-go']?.apiKey;
+  const explicit = trim(configured);
+  if (explicit !== undefined) return safeHeaderValue(explicit);
+  if (args.resolver !== undefined) {
+    try {
+      const resolved = trim(await args.resolver(args.route));
+      if (resolved !== undefined) return safeHeaderValue(resolved);
+    } catch {
+      // A host resolver that cannot supply a key leaves the trusted environment fallback intact.
+    }
+  }
+  return headerCredential(undefined, process.env.OPENCODE_API_KEY);
+}
 
 /** The documented text-string path avoids the token-array schema contradiction without truncating. */
 const openAIPrepare = (
@@ -238,6 +350,72 @@ class OpenAiProvider implements EmbeddingsProvider {
 
   async close(): Promise<void> {
     // js-tiktoken is pure JavaScript and owns no process or handle.
+  }
+}
+
+class OpenCodeProvider implements EmbeddingsProvider {
+  readonly route: OpenCodeRouteId;
+  readonly model: string;
+  readonly space: EmbeddingSpace;
+  // OpenCode documents per-input context requirements but publishes no aggregate request ceiling.
+  readonly maxRequestInputs = Number.POSITIVE_INFINITY;
+  readonly maxRequestTokens = Number.POSITIVE_INFINITY;
+  readonly #url: URL;
+  readonly #key: string;
+
+  constructor(args: {
+    route: OpenCodeRouteId;
+    model: string;
+    key: string;
+    url: URL;
+  }) {
+    this.route = args.route;
+    this.model = args.model;
+    this.space = opencodeEmbeddingSpace({
+      provider: args.route,
+      model: args.model,
+      dimensions: null,
+    });
+    this.#url = args.url;
+    this.#key = args.key;
+  }
+
+  async prepare(text: string, signal: AbortSignal): Promise<PreparedInput> {
+    signal.throwIfAborted();
+    return { kind: 'text', text: EMBEDDING_DOCUMENT_PREFIX + text, tokenCount: null };
+  }
+
+  async embed(inputs: readonly PreparedInput[], signal: AbortSignal): Promise<ProviderBatchResult> {
+    const parsed = parseOpenCodeBatchResponse({
+      response: await requestJson({
+        url: this.#url,
+        signal,
+        headers: {
+          authorization: `Bearer ${this.#key}`,
+          'user-agent': OPENCODE_USER_AGENT,
+        },
+        body: {
+          model: this.model,
+          input: providerTexts(inputs),
+          encoding_format: 'float',
+        },
+      }),
+      expectedModels: [this.model],
+      expectedCount: inputs.length,
+    });
+    return {
+      vectors: parsed.vectors,
+      usage: parsed.usage,
+      space: opencodeEmbeddingSpace({
+        provider: this.route,
+        model: this.model,
+        dimensions: parsed.dimensions,
+      }),
+    };
+  }
+
+  async close(): Promise<void> {
+    // Native fetch owns no long-lived resource.
   }
 }
 
@@ -525,10 +703,12 @@ export async function acquireProvider({
   settings,
   route,
   signal,
+  credentialResolver,
 }: {
   settings: EmbeddingSettings;
   route: EmbeddingRoute;
   signal: AbortSignal;
+  credentialResolver?: EmbeddingCredentialResolver | undefined;
 }): Promise<AcquiredProvider> {
   switch (route.provider) {
     case 'local': {
@@ -604,6 +784,21 @@ export async function acquireProvider({
         release: noRelease,
       };
     }
+    case 'opencode':
+    case 'opencode-go':
+      return {
+        provider: new OpenCodeProvider({
+          route: route.provider,
+          model: route.model,
+          key: await openCodeCredential({ route: route.provider, settings, resolver: credentialResolver }),
+          url: new URL(
+            route.provider === 'opencode'
+              ? OPENCODE_CONSOLE_EMBEDDINGS_URL
+              : OPENCODE_GO_EMBEDDINGS_URL
+          ),
+        }),
+        release: noRelease,
+      };
     case 'vertex': {
       const configured = settings.providers?.vertex;
       if (configured === undefined) throw new EmbeddingsError('configuration-invalid');
@@ -650,5 +845,8 @@ export const spaceForRoute = (
         dimensions: settings?.providers?.gemini?.dimensions ?? DEFAULT_GEMINI_DIMENSIONS,
         taskFormat: settings?.providers?.gemini?.taskFormat ?? DEFAULT_GEMINI_TASK_FORMAT,
       });
+    case 'opencode':
+    case 'opencode-go':
+      return opencodeEmbeddingSpace({ provider: route.provider, model: route.model, dimensions: null });
   }
 };

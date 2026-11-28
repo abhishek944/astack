@@ -9,6 +9,8 @@ import {
   EMBEDDINGS_SETTINGS_KEY,
   GATEWAY_EMBEDDING_MODELS,
   GEMINI_EMBEDDING_MODELS,
+  OPENCODE_EMBEDDING_MODELS,
+  OPENCODE_GO_EMBEDDING_MODELS,
   OPENROUTER_EMBEDDING_MODELS,
   embeddingSettingsSchema,
   type EmbeddingRoute,
@@ -24,6 +26,8 @@ const MODELS_BY_PROVIDER: Readonly<Record<EmbeddingRoute['provider'], readonly s
   cloudflare: CLOUDFLARE_EMBEDDING_MODELS,
   gemini: GEMINI_EMBEDDING_MODELS,
   vertex: GEMINI_EMBEDDING_MODELS,
+  opencode: OPENCODE_EMBEDDING_MODELS,
+  'opencode-go': OPENCODE_GO_EMBEDDING_MODELS,
 };
 
 export const isEmbeddingSettings = (value: unknown): value is EmbeddingSettings =>

@@ -39,6 +39,16 @@ const PRICES: Record<string, Record<string, TokenPricing>> = {
     "d1.2": { inputPerMillion: 0.02, outputPerMillion: 0 },
     "d1.2-ultra": { inputPerMillion: 0.042, outputPerMillion: 0 },
   },
+  "opencode-go": {
+    "jev-1.14": { inputPerMillion: 0.042, outputPerMillion: 0 },
+    "gemini-decision-1": { inputPerMillion: 0.1, outputPerMillion: 0 },
+    "gpt-6-luna-decision": {
+      inputPerMillion: 0.1,
+      outputPerMillion: 0,
+      cachedInputPerMillion: 0.01,
+      cacheWritePerMillion: 0.125,
+    },
+  },
   cloudflare: {
     "@cf/cloudflare/clef": { inputPerMillion: 0.24, outputPerMillion: 0 },
     "@cf/cloudflare/clef-flash": { inputPerMillion: 0.038, outputPerMillion: 0 },
@@ -102,6 +112,8 @@ export function resolvePricing(
     (provider === "typesafe" && baseUrl === "https://api.typesafe.ai/v1") ||
     (provider === "perplexity" && baseUrl === "https://api.perplexity.ai/v1") ||
     (provider === "liquid" && baseUrl === "https://api.liquid.ai/decisions/v1") ||
+    (provider === "opencode-go" &&
+      baseUrl === "https://opencode.ai/inference/go/systemone/v1") ||
     ((provider === "cloudflare" || provider === "clairic") &&
       /^https:\/\/api\.cloudflare\.com\/client\/v4\/accounts\/[^/]+\/ai$/.test(baseUrl));
   const catalogKey = provider === "clairic" ? "cloudflare" : provider;
@@ -195,9 +207,14 @@ export function estimateCost(
     (writes > 0 && rates.cacheWritePerMillion === undefined)
   )
     return unavailable("missing_cache_pricing");
-  // OpenAI doubles input rates for >272K context. Overrides already define effective rates.
+  // OpenAI and OpenCode Go double these decision models' rates for >272K context.
+  // Overrides already define effective rates.
+  const longContextRoute =
+    route.provider === "openai" ||
+    (route.provider === "opencode-go" &&
+      route.model === "gpt-6-luna-decision");
   if (
-    route.provider === "openai" &&
+    longContextRoute &&
     route.pricing.source === "builtin" &&
     inputTokens > 272_000
   ) {

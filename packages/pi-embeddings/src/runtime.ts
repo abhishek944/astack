@@ -5,7 +5,9 @@ import {
   spaceForRoute,
   type AcquiredProvider,
   type EmbeddingDiagnostic,
+  type OpenCodeCredentialAvailability,
 } from './providers.js';
+import type { EmbeddingCredentialResolver } from './provider-types.js';
 import { configuredDefault, configuredRoutes, validateEmbeddingSettings } from './settings.js';
 import { executeCompare, executeEmbeddings } from './execute.js';
 import { EmbeddingsError } from './errors.js';
@@ -54,6 +56,8 @@ const noSignal = (signal: AbortSignal | undefined): AbortSignal => signal ?? new
 function createRuntime(args: {
   settings: EmbeddingSettings;
   cwd?: string | undefined;
+  credentialResolver?: EmbeddingCredentialResolver | undefined;
+  piCredentialAvailable?: OpenCodeCredentialAvailability | undefined;
 }): EmbeddingsRuntimeWithDiagnostics {
   const settings = validateEmbeddingSettings(args.settings);
   const defaultRoute = configuredDefault(settings);
@@ -76,7 +80,12 @@ function createRuntime(args: {
     if (cached !== undefined) return Promise.resolve(cached);
     const inFlight = pending.get(key);
     if (inFlight !== undefined) return inFlight;
-    const promise = acquireProvider({ settings, route, signal: lifetime.signal })
+    const promise = acquireProvider({
+      settings,
+      route,
+      signal: lifetime.signal,
+      credentialResolver: args.credentialResolver,
+    })
       .then((entry) => {
         pending.delete(key);
         if (closed || closing !== undefined) {
@@ -131,13 +140,19 @@ function createRuntime(args: {
       });
     },
     describe() {
-      const defaultDiagnostics = routeDiagnostics(settings, defaultRoute);
+      const defaultDiagnostics = routeDiagnostics(
+        settings,
+        defaultRoute,
+        args.piCredentialAvailable ?? {}
+      );
       const diagnostics = [...defaultDiagnostics];
       for (const route of fallbackRoutes)
-        diagnostics.push(...routeDiagnostics(settings, route).map((entry) => ({
-          ...entry,
-          severity: 'warning' as const,
-        })));
+        diagnostics.push(
+          ...routeDiagnostics(settings, route, args.piCredentialAvailable ?? {}).map((entry) => ({
+            ...entry,
+            severity: 'warning' as const,
+          }))
+        );
       return {
         schemaVersion: EMBEDDINGS_PROTOCOL_VERSION,
         ready: defaultDiagnostics.length === 0,
@@ -170,6 +185,8 @@ function createRuntime(args: {
 export function createEmbeddingsRuntime(args: {
   settings: EmbeddingSettings;
   cwd?: string | undefined;
+  credentialResolver?: EmbeddingCredentialResolver | undefined;
+  piCredentialAvailable?: OpenCodeCredentialAvailability | undefined;
 }): EmbeddingsRuntime {
   const { start, embed, compare, close } = createRuntime(args);
   return { start, embed, compare, close };
@@ -179,6 +196,8 @@ export function createEmbeddingsRuntime(args: {
 export function createEmbeddingsRuntimeWithDiagnostics(args: {
   settings: EmbeddingSettings;
   cwd?: string | undefined;
+  credentialResolver?: EmbeddingCredentialResolver | undefined;
+  piCredentialAvailable?: OpenCodeCredentialAvailability | undefined;
 }): EmbeddingsRuntimeWithDiagnostics {
   return createRuntime(args);
 }

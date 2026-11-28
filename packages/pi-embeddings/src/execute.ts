@@ -195,6 +195,7 @@ export async function executeEmbeddings(args: ExecuteArgs): Promise<EmbeddingRes
           attempt.usage = result.usage;
           if (result.vectors.length !== captured.length)
             throw new EmbeddingsError('provider-response-mismatch');
+          const actualSpace = result.space ?? provider.space;
           for (const [offset, entry] of captured.entries()) {
             const vector = result.vectors[offset];
             if (vector === undefined) throw new EmbeddingsError('provider-response-mismatch');
@@ -204,7 +205,7 @@ export async function executeEmbeddings(args: ExecuteArgs): Promise<EmbeddingRes
               vector: [...vector],
               route: route.provider,
               model: provider.model,
-              space: provider.space,
+              space: actualSpace,
               attemptId,
               normalization: EMBEDDING_NORMALIZATION_VERSION,
             };

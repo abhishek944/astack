@@ -14,7 +14,14 @@ export type ProviderUsage = Readonly<{
 export type ProviderBatchResult = Readonly<{
   readonly vectors: readonly (readonly number[])[];
   readonly usage: ProviderUsage;
+  /** Set only when the response establishes a more specific space than the preflight descriptor. */
+  readonly space?: EmbeddingSpace | undefined;
 }>;
+
+/** Supplied by hosts with a supported provider-key lookup; never invoked with a secret value. */
+export type EmbeddingCredentialResolver = (
+  provider: EmbeddingRouteId
+) => Promise<string | undefined>;
 
 export interface EmbeddingsProvider {
   readonly route: EmbeddingRouteId;

@@ -7,6 +7,7 @@ export {
   isEmbeddingSettings,
 } from './settings.js';
 export { EmbeddingsError } from './errors.js';
+export type { EmbeddingCredentialResolver } from './provider-types.js';
 export {
   EMBEDDINGS_SETTINGS_KEY,
   EMBEDDINGS_PROTOCOL_VERSION,
@@ -18,6 +19,8 @@ export {
   GATEWAY_EMBEDDING_MODELS,
   GEMINI_EMBEDDING_MODELS,
   VERTEX_EMBEDDING_LOCATIONS,
+  OPENCODE_EMBEDDING_MODELS,
+  OPENCODE_GO_EMBEDDING_MODELS,
   GEMINI_EMBEDDING_MIN_DIMENSIONS,
   GEMINI_EMBEDDING_MAX_DIMENSIONS,
   GEMINI_EMBEDDING_TASK_FORMATS,
@@ -43,4 +46,7 @@ export type {
   EmbeddingErrorCode,
   GeminiEmbeddingDimension,
   GeminiEmbeddingTaskFormat,
+  OpenCodeRouteId,
+  OpenCodeEmbeddingModel,
+  OpenCodeGoEmbeddingModel,
 } from './schemas.js';

@@ -161,6 +161,19 @@ export const BUILT_INS = [
     ],
   },
   {
+    id: "opencode-go",
+    route: "opencode-go-api",
+    api: "system-one",
+    baseUrl: "https://opencode.ai/inference/go/systemone/v1",
+    credentialProvider: "opencode-go",
+    envVar: "OPENCODE_API_KEY",
+    models: [
+      { id: "jev-1.14", input: ["text"] },
+      { id: "gemini-decision-1", input: ["text"] },
+      { id: "gpt-6-luna-decision", input: ["text"] },
+    ],
+  },
+  {
     id: "inception",
     route: "inception-api",
     api: "inception-decisions",

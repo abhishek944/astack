@@ -23,13 +23,41 @@ export const EMBEDDING_ROUTE_IDS = [
   'cloudflare',
   'gemini',
   'vertex',
+  'opencode',
+  'opencode-go',
 ] as const;
 export type EmbeddingRouteId = (typeof EMBEDDING_ROUTE_IDS)[number];
+export type OpenCodeRouteId = Extract<EmbeddingRouteId, 'opencode' | 'opencode-go'>;
 
 export const GATEWAY_EMBEDDING_MODELS = [
   'text-embedding-3-small',
   'openai/text-embedding-3-small',
 ] as const;
+
+/** Console (pay-as-you-go) embedding model IDs documented by OpenCode. */
+export const OPENCODE_EMBEDDING_MODELS = [
+  'text-embedding-3-small',
+  'text-embedding-3-large',
+  'gemini-embedding-2',
+  'gemini-embedding-001',
+  'codestral-embed',
+  'mistral-embed',
+  'cohere-embed-v5-pro',
+  'cohere-embed-v5-fast',
+  'voyage-4',
+  'voyage-code-4',
+  'qwen3-embedding-8b',
+  'bge-m3',
+] as const;
+export type OpenCodeEmbeddingModel = (typeof OPENCODE_EMBEDDING_MODELS)[number];
+
+/** Go subscription embedding model IDs documented by OpenCode. */
+export const OPENCODE_GO_EMBEDDING_MODELS = [
+  'text-embedding-3-small',
+  'qwen3-embedding-8b',
+  'gemini-embedding-2',
+] as const;
+export type OpenCodeGoEmbeddingModel = (typeof OPENCODE_GO_EMBEDDING_MODELS)[number];
 
 export const OPENROUTER_EMBEDDING_MODELS = ['openai/text-embedding-3-small'] as const;
 export const CLOUDFLARE_EMBEDDING_MODELS = ['@cf/baai/bge-base-en-v1.5'] as const;
@@ -72,6 +100,25 @@ const gatewayModelSchema = Type.Union([
 const openRouterModelSchema = Type.Literal('openai/text-embedding-3-small');
 const cloudflareModelSchema = Type.Literal('@cf/baai/bge-base-en-v1.5');
 const geminiModelSchema = Type.Literal(GEMINI_EMBEDDING_MODELS[0]);
+const openCodeModelSchema = Type.Union([
+  Type.Literal('text-embedding-3-small'),
+  Type.Literal('text-embedding-3-large'),
+  Type.Literal('gemini-embedding-2'),
+  Type.Literal('gemini-embedding-001'),
+  Type.Literal('codestral-embed'),
+  Type.Literal('mistral-embed'),
+  Type.Literal('cohere-embed-v5-pro'),
+  Type.Literal('cohere-embed-v5-fast'),
+  Type.Literal('voyage-4'),
+  Type.Literal('voyage-code-4'),
+  Type.Literal('qwen3-embedding-8b'),
+  Type.Literal('bge-m3'),
+]);
+const openCodeGoModelSchema = Type.Union([
+  Type.Literal('text-embedding-3-small'),
+  Type.Literal('qwen3-embedding-8b'),
+  Type.Literal('gemini-embedding-2'),
+]);
 export const VERTEX_EMBEDDING_LOCATIONS = ['us', 'eu', 'global'] as const;
 const vertexLocationSchema = Type.Union([
   Type.Literal('us'),
@@ -159,6 +206,8 @@ const embeddingProviderSchema = Type.Union([
   Type.Literal('cloudflare'),
   Type.Literal('gemini'),
   Type.Literal('vertex'),
+  Type.Literal('opencode'),
+  Type.Literal('opencode-go'),
 ]);
 
 export const embeddingRouteSchema = Type.Object(
@@ -173,6 +222,14 @@ const spaceCommon = {
   format: Type.Literal(EMBEDDING_FORMAT_VERSION),
   prefix: Type.Literal(EMBEDDING_DOCUMENT_PREFIX),
   normalization: Type.Literal(EMBEDDING_NORMALIZATION_VERSION),
+};
+
+const openCodeSpaceCommon = {
+  ...spaceCommon,
+  revision: Type.Null(),
+  quantization: Type.Null(),
+  // Observed only after a successful response; preflight descriptors never invent a dimension.
+  dimensions: Type.Union([Type.Integer({ minimum: 1 }), Type.Null()]),
 };
 
 const geminiSpaceCommon = {
@@ -265,6 +322,24 @@ export const embeddingSpaceSchema = Type.Union([
     },
     { additionalProperties: false }
   ),
+  Type.Object(
+    {
+      ...openCodeSpaceCommon,
+      provider: Type.Literal('opencode'),
+      model: openCodeModelSchema,
+      runtime: Type.Literal('opencode-console-embeddings-v1'),
+    },
+    { additionalProperties: false }
+  ),
+  Type.Object(
+    {
+      ...openCodeSpaceCommon,
+      provider: Type.Literal('opencode-go'),
+      model: openCodeGoModelSchema,
+      runtime: Type.Literal('opencode-go-embeddings-v1'),
+    },
+    { additionalProperties: false }
+  ),
 ]);
 
 export const embeddingSettingsSchema = Type.Object(
@@ -347,6 +422,18 @@ export const embeddingSettingsSchema = Type.Object(
                 dimensions: Type.Optional(geminiDimensionsSchema),
                 taskFormat: Type.Optional(geminiTaskFormatSchema),
               },
+              { additionalProperties: false }
+            )
+          ),
+          opencode: Type.Optional(
+            Type.Object(
+              { apiKey: Type.Optional(Type.String({ minLength: 1 })) },
+              { additionalProperties: false }
+            )
+          ),
+          'opencode-go': Type.Optional(
+            Type.Object(
+              { apiKey: Type.Optional(Type.String({ minLength: 1 })) },
               { additionalProperties: false }
             )
           ),

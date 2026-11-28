@@ -17,6 +17,21 @@ const responseSchema = Type.Object({
   }),
 });
 
+const openCodeResponseSchema = Type.Object({
+  model: Type.Optional(Type.String({ minLength: 1 })),
+  data: Type.Array(
+    Type.Object({
+      index: Type.Integer({ minimum: 0 }),
+      embedding: Type.Array(Type.Number()),
+    })
+  ),
+  usage: Type.Optional(
+    Type.Object({
+      prompt_tokens: Type.Optional(Type.Integer({ minimum: 0 })),
+    })
+  ),
+});
+
 const cloudflareResponseSchema = Type.Object({
   shape: Type.Optional(Type.Array(Type.Integer({ minimum: 0 }))),
   data: Type.Array(Type.Array(Type.Number())),
@@ -67,6 +82,11 @@ export function normalizeVector(vector: readonly number[], dimensions: number): 
   return vector.map((value) => value / scale / norm);
 }
 
+function dimensionsOf(space: EmbeddingSpace): number {
+  if (typeof space.dimensions !== 'number') throw new EmbeddingsError('vector-invalid');
+  return space.dimensions;
+}
+
 export function parseBatchResponse(args: {
   response: unknown;
   space: EmbeddingSpace;
@@ -97,7 +117,7 @@ export function parseBatchResponse(args: {
     throw known('provider-response-mismatch');
   let vectors: number[][];
   try {
-    vectors = ordered.map((item) => normalizeVector(item.embedding, args.space.dimensions));
+    vectors = ordered.map((item) => normalizeVector(item.embedding, dimensionsOf(args.space)));
   } catch (error) {
     if (error instanceof EmbeddingsError)
       throw known(error.code === 'vector-zero' ? 'vector-zero' : 'vector-invalid');
@@ -110,6 +130,56 @@ export function parseBatchResponse(args: {
       preparedInputTokens: prepared,
       billedTokens: null,
     },
+  };
+}
+
+/**
+ * OpenCode's OpenAI-compatible embeddings response does not publish per-model dimensions, so the
+ * dimension is observed from the returned vectors and included in the actual generating space.
+ */
+export function parseOpenCodeBatchResponse(args: {
+  response: unknown;
+  expectedModels: readonly string[];
+  expectedCount: number;
+}): ProviderBatchResult & { readonly dimensions: number } {
+  if (!Value.Check(openCodeResponseSchema, args.response))
+    throw new EmbeddingsError('provider-response-invalid', { knownUsage: {} });
+  const parsed = args.response;
+  const providerReportedInputTokens = parsed.usage?.prompt_tokens ?? null;
+  const knownUsage = {
+    providerReportedInputTokens,
+    preparedInputTokens: null,
+  };
+  const fail = (
+    code: 'provider-response-mismatch' | 'vector-invalid' | 'vector-zero'
+  ): never => {
+    throw new EmbeddingsError(code, { knownUsage });
+  };
+  if (parsed.model !== undefined && !args.expectedModels.includes(parsed.model))
+    fail('provider-response-mismatch');
+  const ordered = [...parsed.data].sort((left, right) => left.index - right.index);
+  if (ordered.length !== args.expectedCount || ordered.some((item, index) => item.index !== index))
+    fail('provider-response-mismatch');
+  const first = ordered[0];
+  if (first === undefined) throw new EmbeddingsError('provider-response-mismatch', { knownUsage });
+  const dimensions = first.embedding.length;
+  if (dimensions === 0) fail('vector-invalid');
+  let vectors: number[][];
+  try {
+    vectors = ordered.map((item) => normalizeVector(item.embedding, dimensions));
+  } catch (error) {
+    if (error instanceof EmbeddingsError)
+      fail(error.code === 'vector-zero' ? 'vector-zero' : 'vector-invalid');
+    throw error;
+  }
+  return {
+    vectors,
+    usage: {
+      providerReportedInputTokens,
+      preparedInputTokens: null,
+      billedTokens: null,
+    },
+    dimensions,
   };
 }
 
@@ -140,7 +210,7 @@ export function parseGeminiEmbeddingResponse(args: {
     throw new EmbeddingsError('input-too-long', { knownUsage });
   let vector: number[];
   try {
-    vector = normalizeVector(parsed.embedding.values, args.space.dimensions);
+    vector = normalizeVector(parsed.embedding.values, dimensionsOf(args.space));
   } catch (error) {
     if (error instanceof EmbeddingsError)
       throw new EmbeddingsError(error.code === 'vector-zero' ? 'vector-zero' : 'vector-invalid', {
@@ -190,7 +260,7 @@ export function parseCloudflareBatchResponse(args: {
     throw new EmbeddingsError('provider-response-mismatch', { knownUsage: {} });
   let vectors: number[][];
   try {
-    vectors = parsed.data.map((vector) => normalizeVector(vector, args.space.dimensions));
+    vectors = parsed.data.map((vector) => normalizeVector(vector, dimensionsOf(args.space)));
   } catch (error) {
     if (error instanceof EmbeddingsError)
       throw new EmbeddingsError(error.code === 'vector-zero' ? 'vector-zero' : 'vector-invalid', {

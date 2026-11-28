@@ -5,6 +5,8 @@ import {
   type ExtensionContext,
 } from '@earendil-works/pi-coding-agent';
 import { EmbeddingsError } from './errors.js';
+import type { EmbeddingCredentialResolver } from './provider-types.js';
+import type { OpenCodeCredentialAvailability } from './providers.js';
 import {
   createEmbeddingsRuntimeWithDiagnostics,
   type EmbeddingsRuntimeWithDiagnostics,
@@ -41,16 +43,44 @@ const codeOf = (error: unknown): string =>
 const signalOptions = (signal: AbortSignal | undefined) =>
   signal === undefined ? {} : { signal };
 
+type PiCredentials = Readonly<{
+  readonly resolver: EmbeddingCredentialResolver;
+  readonly available: OpenCodeCredentialAvailability;
+}>;
+
+/** Pi exposes provider keys through ModelRegistry; only nonsecret availability is retained. */
+async function piCredentials(ctx: ExtensionContext): Promise<PiCredentials> {
+  const opencode = (await ctx.modelRegistry.getApiKeyForProvider('opencode')) !== undefined;
+  const go = (await ctx.modelRegistry.getApiKeyForProvider('opencode-go')) !== undefined;
+  return {
+    available: { opencode, 'opencode-go': go },
+    resolver: async (provider) => {
+      if (provider === 'opencode' || provider === 'opencode-go')
+        return ctx.modelRegistry.getApiKeyForProvider(provider);
+      return undefined;
+    },
+  };
+}
+
 export default function piEmbeddingsExtension(pi: ExtensionAPI): void {
   let settings: EmbeddingSettings | undefined;
   let runtime: EmbeddingsRuntimeWithDiagnostics | undefined;
   let cwd = process.cwd();
 
-  const refresh = async (next: EmbeddingSettings, nextCwd = cwd): Promise<void> => {
+  const refresh = async (
+    next: EmbeddingSettings,
+    nextCwd: string,
+    credentials: PiCredentials
+  ): Promise<void> => {
     await runtime?.close();
     settings = next;
     cwd = nextCwd;
-    runtime = createEmbeddingsRuntimeWithDiagnostics({ settings: next, cwd: nextCwd });
+    runtime = createEmbeddingsRuntimeWithDiagnostics({
+      settings: next,
+      cwd: nextCwd,
+      credentialResolver: credentials.resolver,
+      piCredentialAvailable: credentials.available,
+    });
   };
 
   const currentRuntime = (ctx: ExtensionContext): EmbeddingsRuntimeWithDiagnostics => {
@@ -60,7 +90,11 @@ export default function piEmbeddingsExtension(pi: ExtensionAPI): void {
   };
 
   pi.on('session_start', async (_event: unknown, ctx: ExtensionContext) => {
-    await refresh(loadEmbeddingSettings(ctx.cwd, isProjectTrusted(ctx)), ctx.cwd);
+    await refresh(
+      loadEmbeddingSettings(ctx.cwd, isProjectTrusted(ctx)),
+      ctx.cwd,
+      await piCredentials(ctx)
+    );
   });
 
   pi.on('session_shutdown', async () => {
@@ -172,7 +206,7 @@ export default function piEmbeddingsExtension(pi: ExtensionAPI): void {
         if (command === 'reload') {
           if (parts.length !== 1) throw new EmbeddingsError('configuration-invalid');
           const next = loadEmbeddingSettings(ctx.cwd, isProjectTrusted(ctx));
-          await refresh(next, ctx.cwd);
+          await refresh(next, ctx.cwd, await piCredentials(ctx));
           reply(pi, ctx, `${EMBEDDINGS_SETTINGS_KEY} settings reloaded. No inference was run.`);
           return;
         }
@@ -185,7 +219,11 @@ export default function piEmbeddingsExtension(pi: ExtensionAPI): void {
             projectTrusted: isProjectTrusted(ctx),
             route,
           });
-          await refresh(loadEmbeddingSettings(ctx.cwd, isProjectTrusted(ctx)), ctx.cwd);
+          await refresh(
+            loadEmbeddingSettings(ctx.cwd, isProjectTrusted(ctx)),
+            ctx.cwd,
+            await piCredentials(ctx)
+          );
           reply(pi, ctx, `Selected ${route.provider}/${route.model} in trusted project settings.`);
           return;
         }
