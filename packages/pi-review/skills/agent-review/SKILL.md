@@ -1,14 +1,14 @@
 ---
 name: agent-review
-description: "Independent review of repository changes when risk, complexity, uncertainty, or an explicit user request justifies it."
+description: "Independent review of repository changes when requested or when concrete consequences, risk, or uncertainty warrant a separate owner."
 compatibility: Requires a Git repository and support for independent reviewers.
 ---
 
 # Agent Review
 
-Review changes without editing them. Use this skill when the user asks for review or when an implementation has meaningful risk, breadth, or uncertainty. Skip it for straightforward changes that can be checked confidently by direct inspection.
+Review changes without editing them. Depth follows the concrete consequences of a mistake, the actual risk, and the remaining uncertainty, not a fixed checklist, file count, or change size. Use independent review when the user requests or requires it, when a higher-priority control requires an owner separate from the implementer, or when consequential uncertainty warrants a second owner. Otherwise the implementer's direct focused verification is sufficient; do not add an independent reviewer by default.
 
-Review at coherent milestones rather than after every intermediate step. Group related findings into one report and require evidence for the exact scenario each check claims to cover; after narrow fixes, recheck the accepted findings and directly affected code instead of repeating a broad review. Security-sensitive changes still need independent review by an owner separate from the implementer; a milestone review, implementer self-check or coordinator inspection does not replace it.
+Scope the review to the actual changed behavior and its affected boundaries. Review at coherent milestones rather than after every intermediate step. Group related findings into one report and require evidence for the exact scenario each finding claims to cover; distinguish blocking defects from optional hardening and out-of-scope suggestions. After narrow fixes, return accepted findings to the same reviewer for a correction-only recheck of those findings and directly affected code instead of repeating a broad review. Reopen a resolved finding only when the correction invalidates the evidence that resolved it. Security-sensitive changes still need independent review by an owner separate from the implementer; a milestone review, implementer self-check or coordinator inspection does not replace it.
 
 Before replying to the user, follow the global `talk-human` skill.
 
@@ -29,7 +29,7 @@ When available, use `WorkCreate`/`WorkUpdate` and `TodoCreate`/`TodoUpdate` to k
 
 ## Evidence scope
 
-Start searches at the changed paths and directly affected callers or contracts, then widen only for a concrete review question. Use the `research` skill's **Focused evidence** procedure for ignore-aware discovery, output projection, image forwarding, output-sized batches and recovery of truncated required sources; this evidence-handling guidance does not change review's read-only rules. Give reviewers exact paths and relevant ranges instead of broad dumps, while retaining access to the complete required evidence.
+Start with the actual changed behavior and its directly affected callers or contracts; widen searches only for a concrete review question. Use the `research` skill's **Focused evidence** procedure for ignore-aware discovery, output projection, image forwarding, output-sized batches and recovery of truncated required sources; this evidence-handling guidance does not change review's read-only rules. Give reviewers exact paths and relevant ranges instead of broad dumps, while retaining access to the complete required evidence.
 
 ## Review lenses
 
@@ -43,9 +43,9 @@ Start searches at the changed paths and directly affected callers or contracts, 
 2. Read the decision trees, visual contracts and original evidence at the exact paths supplied by the parent or caller. Do not reconstruct interview paths from a feature name, branch label or another task's numeric IDs.
 3. Before launching an independent read-only reviewer, read and follow the globally installed `model-routing-policy` skill for model, thinking level, and Fast settings. Keep routing defaults only in that skill. Use one reviewer by default; record the distinct risk before adding a specialist.
 4. Include this contract in each assignment: "Review whether this change delivers the original request and preserves affected existing behavior. Report concrete defects, not opportunities to improve the system. Prefer deletion or a local correction over new machinery. No actionable findings is a valid result." Ask for severity, the violated requirement or contract, supported failure scenario, code evidence, scope classification, and the smallest complete recommendation. Do not invent findings to fill a review.
-5. Combine duplicates by root cause.
+5. Combine duplicates by root cause and consolidate actionable, evidenced findings into one report; omit speculative suggestions rather than creating a backlog.
 6. Accept, reject, or leave each finding unresolved with a short reason. Reviewer output is advice, not authorization to expand the task. Only accepted in-scope defects require fixes; keep optional suggestions outside the task unless the user requests them.
-7. After fixes, recheck accepted defects and directly affected code when warranted. For a security-sensitive finding, verify the specific affected control before resolving it. Do not restart the full review or reopen settled design decisions unless the fixes introduce a new material risk. Stop when accepted defects are resolved and allowed verification is complete.
+7. After fixes, send accepted defects back to the same reviewer for a narrow correction-only recheck of those defects and directly affected code when warranted. For a security-sensitive finding, verify the specific affected control before resolving it. Reopen a resolved finding only when the correction invalidates its supporting evidence; do not restart the full review or reopen settled design decisions unless the fixes introduce a new material risk. Stop when accepted defects are resolved and allowed verification is complete.
 
 ## Files
 

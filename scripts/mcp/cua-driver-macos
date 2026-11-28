@@ -17,5 +17,7 @@ fi
 # Do not use -n: simultaneous MCP clients must reuse the signed app, not launch
 # competing daemons. --no-overlay belongs to serve, not to mcp. This is separate
 # from hiding a session cursor, which leaves the full-display window registered.
-open -g -a "$app" --args serve --no-overlay >&2
+if ! "$driver" status >/dev/null 2>&1; then
+  open -g -a "$app" --args serve --no-overlay >&2
+fi
 exec "$driver" mcp --socket "$HOME/Library/Caches/cua-driver/cua-driver.sock" "$@"
