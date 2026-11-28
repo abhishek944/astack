@@ -1,6 +1,6 @@
 {
   "name": "@abhishek944/pi-decisions",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Browser questions and visual comparisons with local or here.now delivery for Pi.",
   "license": "MIT",
   "type": "module",
