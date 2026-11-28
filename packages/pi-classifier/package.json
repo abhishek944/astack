@@ -1,6 +1,6 @@
 {
   "name": "@abhishek944/pi-classifier",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Config-driven typed classification and extraction for Pi via Microsoft Foundry, OpenAI Decisions, Perplexity, Sarvam, TypeSafe Jev, Liquid, Cloudflare Clef and Clairic, Gemini, Inception, Parallel, OpenRouter, Vercel and local System One runtimes.",
   "keywords": [
     "pi-package",
