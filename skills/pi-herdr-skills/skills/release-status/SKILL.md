@@ -1,6 +1,6 @@
 ---
 name: release-status
-description: "Check Astack npm release drift and explain the explicit trusted-publishing workflow. Use when asked about package release readiness, version drift, or publishing Astack packages."
+description: "Check Astack npm release drift and explain the explicitly authorized publishing and bounded trusted-publisher setup workflows. Use when asked about package release readiness, version drift, trusted publishing, or publishing Astack packages."
 ---
 
 # Astack release status
@@ -47,6 +47,18 @@ gh workflow run publish.yml --repo abhishek944/astack --ref main \
 
 Use the remote ref that contains the workflow; `main` is the normal ref. Confirm the returned run URL. For a batch, repeat target validation and dispatch once per eligible package; one authorization can cover several dispatches, but each run publishes exactly one package at one commit. Do not let a blocker on one package loosen the checks for another. Report per-package version, commit, run URL, outcome, and any skipped or blocked reason. If the authorization wording is open-ended or its scope cannot be resolved from fresh status, ask for a precise boundary before dispatching.
 
-This skill is guidance, not a trust boundary. Never publish locally, supply an OTP, create a token, change npm account permissions, or ask the user for a secret as part of workflow publishing; OIDC trusted publishing replaces those credentials. The `npm-publish` environment may require reviewer approval; never bypass it. First-publish bootstrap remains a human-owned npm account action. Never put tokens or secrets in the repository, a workflow file, or task notes.
+## Trusted-publisher setup
 
-For setup details and the exact human-owned npm trust/bootstrap steps, read `docs/RELEASING.md` in the Astack repository.
+Publisher registration is account setup, not publication. The user may explicitly authorize the assistant to add npm GitHub Actions trusted publishers in the user's signed-in browser only for the exact six already published packages named in that authorization. A drift report, a publication authorization, or a general setup request does not grant this authority. Follow `browser-testing` and then `aside-browser` for signed-in work: resolve the active account and profile, start on the real npmjs.com package page, and inspect existing trusted publishers before making a change.
+
+For each target, resolve the exact package directory from the user's authorization and confirm it is in the publish allowlist, then use the read-only `npm run release:status -- --package <package-directory> --format json` check to confirm the registry state. Never infer a new target from drift. For a package that already exists on npm, add or confirm only the GitHub Actions publisher with owner `abhishek944`, repository `astack`, workflow `publish.yml`, environment `npm-publish`, and the `npm publish` allowed action. Read back the saved entry and verify those exact fields. Do not add other publishers, change other npm account settings, delete or replace existing entries, configure GitHub environment reviewers, dispatch `publish.yml`, or publish. If the account or target is ambiguous, or an existing entry is mismatched, stop and hand that exact package back to the user; an existing npm publisher cannot be edited in place.
+
+Use only nonsecret browser observations and `npm trust list <package>` when available. The assistant must never read, request, transcribe, screenshot, log, or store passwords, OTPs, recovery codes, tokens, or other secrets. Stop at any password, 2FA or OTP, consent, recovery, or ambiguous-account prompt; the user completes those approvals in their own session. OIDC remains the only credential used by the publication workflow.
+
+First-publish bootstrap is a separate human-owned action, not part of trusted-publisher setup. npm cannot register a publisher for a package that does not exist, so the assistant must not bootstrap, publish, or test-publish under setup authorization. A newly registered publisher may expire until it completes a successful publish; that fact never authorizes a dispatch. A separate publication authorization is still required.
+
+## Boundaries
+
+This skill is guidance, not a trust boundary. Never publish locally, supply an OTP, create a token, change npm account permissions or other settings beyond the exact bounded publisher entries above, bypass or alter the `npm-publish` reviewer gate, or ask the user for a secret as part of workflow publishing. OIDC trusted publishing replaces long-lived credentials. Never put tokens or secrets in the repository, a workflow file, or task notes.
+
+For release details and the exact human-owned bootstrap steps, read `docs/RELEASING.md` in the Astack repository. It describes the same bounded setup authority; account ownership, user-owned 2FA approvals, and first publishes remain with the user.
