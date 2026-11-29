@@ -25,12 +25,13 @@ Installs skills into ~/.agents/skills. No permission extension is required or in
                     missing/non-conflicting managed skills.
   --without NAME    NAME is not in this host's selected managed set: never install
                     it, never report it as a conflict, and never remove it. Repeatable.
-  --browser BACKEND Managed browser skill selection: browser-use (default), aside, both
-                    or none. The default resolves from $ASTACK_BROWSER, then the
+  --browser BACKEND Managed browser skill selection: aside, both, browser-use or
+                    none. The default resolves from $ASTACK_BROWSER, then the
                     ASTACK_BROWSER line in $ASTACK_HOME/env.sh, then browser-use.
-                    browser-use and aside each select one skill; both selects both
-                    skills side by side; the unselected skill is never installed,
-                    never reported as a conflict, and never removed.
+                    aside and both select the managed aside-browser skill;
+                    browser-use and none select no managed browser skill. An
+                    unselected skill is never installed, never reported as a
+                    conflict, and never removed by this installer.
   --uninstall       Remove matching installed skills. Modified files require
                     --force and are backed up before removal.
 
@@ -75,7 +76,8 @@ if [[ $force -eq 1 && $skip_conflicts -eq 1 ]]; then
 fi
 
 # Resolve the selection the same way setup and check-repo do: explicit flag,
-# then $ASTACK_BROWSER, then the recorded env.sh, then the browser-use default.
+# then $ASTACK_BROWSER, then the recorded env.sh, then the legacy browser-use
+# default, which now means no managed browser skill.
 if [[ -z $browser_selection ]]; then
   browser_selection=${ASTACK_BROWSER:-}
 fi
@@ -87,15 +89,13 @@ if [[ -z $browser_selection ]]; then
 fi
 browser_selection=${browser_selection:-browser-use}
 
-# The browser pair is one selection, never an accident. The default is
-# browser-use on a host with no recorded selection; --browser aside swaps the
-# pair, --browser both selects both skills side by side, and --browser none
-# selects neither. --without still excludes any named managed skill on top.
+# The retired browser-use skill is no longer part of the managed set. The
+# legacy backend names are still accepted so recorded selections keep working:
+# aside and both select the managed Aside skill; browser-use and none select
+# no managed browser skill. --without still excludes any named managed skill.
 case "$browser_selection" in
-  browser-use) without+=(aside-browser) ;;
-  aside) without+=(browser-use) ;;
-  both) : ;;
-  none) without+=(browser-use aside-browser) ;;
+  aside|both) : ;;
+  browser-use|none) without+=(aside-browser) ;;
   *)
     echo "Unknown --browser value: $browser_selection (expected browser-use, aside, both or none)." >&2
     usage >&2

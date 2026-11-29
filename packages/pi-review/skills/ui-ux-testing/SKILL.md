@@ -54,7 +54,7 @@ implementation (implement) → functional verification (implement)
 
 Use existing Work/Todo records and keep them current when available. Never change tracking during `/ask`. Use monitors for background commands; do not create polling loops for an ordinary audit.
 
-Read `browser-use` for browser operation. Prefer an isolated local browser with already-installed tools; an installed Playwright runtime is acceptable when the browser harness cannot connect. Do not silently switch to a paid remote browser. For native apps, read `computer-use` and use its verified screenshot/accessibility workflow.
+Use an available browser automation CLI for browser operation. Prefer an isolated local browser with already-installed tools; an installed Playwright runtime is acceptable when the browser harness cannot connect. Do not silently switch to a paid remote browser. For native apps, read `computer-use` and use its verified screenshot/accessibility workflow.
 
 Close only owned browsers/contexts in `finally`. Never close a personal tab or another worker's service. Keep waits bounded; after a failed wait inspect the page before one additional bounded attempt.
 
@@ -62,7 +62,7 @@ Follow global `implement` for canonical task ownership. Keep aggregate reports i
 
 ## Validate the testing method before expanding coverage
 
-- Follow `browser-use`'s simple testing loop: start with direct actions or short inline batches, prove each step, then automate only stable repeated sequences. Do not create a long custom harness before reproducing one real case.
+- Follow a simple testing loop: start with direct actions or short inline batches, prove each step, then automate only stable repeated sequences. Do not create a long custom harness before reproducing one real case.
 - Establish a positive control within existing authorization before declaring input or observation broken. Confirm the actual page/frame and visible value/result; validate any custom observer before treating its silence as product evidence. Do not change application state, caret or model internals merely to satisfy a test.
 - Keep related steps in one owned browser/page within supported lifetimes. Avoid unnecessary account/profile recreation or one launcher invocation per screenshot; retain useful failure context until collected, then clean up only owned resources.
 - After two failures at the same step, stop cycling through variants. Inspect whether the tool, test assumptions or application failed, and choose one evidence-backed next step. No new evidence means report the limitation, not another blind retry or a generic permission question.

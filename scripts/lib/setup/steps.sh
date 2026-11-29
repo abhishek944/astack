@@ -609,14 +609,12 @@ register_packages() {
 
 skill_without_list() {
   if [ "${BROWSER_SKIPPED:-0}" -eq 1 ]; then
-    printf 'browser-use\naside-browser'
+    printf 'aside-browser'
     return 0
   fi
   case "${BROWSER:-browser-use}" in
-    browser-use) printf 'aside-browser' ;;
-    aside) printf 'browser-use' ;;
-    both) : ;;
-    none) printf 'browser-use\naside-browser' ;;
+    browser-use|none) printf 'aside-browser' ;;
+    aside|both) : ;;
   esac
 }
 
@@ -680,21 +678,11 @@ install_skills() {
     record_cap shared-skills manual "$conflicts conflict(s) preserved; remaining shared skills current" ""
     return 0
   fi
-  # The selection-aware checker requires the non-selected browser skill to be
-  # absent, so reconcile the previous copy before verifying the installed set.
-  if [ "$selection" = aside ] && aside_browser_skill_present; then
-    remove_conflicting_browser_use_skill || true
-    BROWSER_SKILL_RECONCILED=1
-  fi
   if [ "$missing" -eq 0 ]; then
     if PI_CODING_AGENT_DIR="$AGENT_DIR" bash "$check" --browser "$selection" >>"$log" 2>&1; then
       record_cap shared-skills ready "$total shared skills already current" ""
     else
       tail_log "$log"
-      if [ "$selection" = aside ] && [ "$(cap_status browser-use-skill)" = manual ]; then
-        record_cap shared-skills manual "installed the selected shared set; the preserved browser-use copy keeps the selection check red until it is removed or reconciled" ""
-        return 0
-      fi
       record_cap shared-skills failed "shared-skill equality check failed"
       return 1
     fi
@@ -707,10 +695,6 @@ install_skills() {
     return 1
   fi
   installed=$(grep -c '^Installed:' "$log" 2>/dev/null || true)
-  if [ "$selection" = aside ] && aside_browser_skill_present; then
-    remove_conflicting_browser_use_skill || true
-    BROWSER_SKILL_RECONCILED=1
-  fi
   if [ "$conflicts" -gt 0 ]; then
     record_cap shared-skills manual "$conflicts conflict(s) preserved; installed $installed missing; resolve reviewed conflicts manually" ""
     return 0
@@ -719,10 +703,6 @@ install_skills() {
     record_cap shared-skills installed "$installed missing shared skill(s) installed; $total now current" ""
   else
     tail_log "$log"
-    if [ "$selection" = aside ] && [ "$(cap_status browser-use-skill)" = manual ]; then
-      record_cap shared-skills manual "installed the selected shared set; the preserved browser-use copy keeps the selection check red until it is removed or reconciled" ""
-      return 0
-    fi
     record_cap shared-skills failed "installed skills did not match the repository"
     return 1
   fi
@@ -935,61 +915,6 @@ aside_browser_skill_present() {
   [ -s "$HOME/.agents/skills/aside-browser/SKILL.md" ]
 }
 
-browser_use_skill_present() {
-  [ -s "$HOME/.agents/skills/browser-use/SKILL.md" ]
-}
-
-# Exact tree equivalence shared with the skill installer (path set, file types,
-# executable bits, regular-file SHA-256, symlink targets). Exit 2 means "cannot
-# verify", which is treated as not identical so nothing is ever moved unverified.
-managed_skill_tree_equal() {
-  local helper="$REPO_ROOT/skills/pi-herdr-skills/scripts/trees-equal.py"
-  [ -f "$helper" ] || return 2
-  have python3 || return 2
-  python3 "$helper" "$1" "$2"
-}
-
-# aside-browser is selected without browser-use, so the broad managed browser-use
-# skill must not stay installed. Only a copy that is identical under the
-# installer's own tree semantics is moved to a backup; a modified copy -- bytes,
-# file type, executable bit or symlink target -- is preserved and reported.
-remove_conflicting_browser_use_skill() {
-  local src="$REPO_ROOT/skills/pi-herdr-skills/skills/browser-use"
-  local dest="$HOME/.agents/skills/browser-use" backup dir equality=0
-  if [ ! -e "$dest" ] && [ ! -L "$dest" ]; then
-    record_cap browser-use-skill ready "not installed; aside-browser is the selected browser skill" ""
-    return 0
-  fi
-  managed_skill_tree_equal "$src" "$dest" || equality=$?
-  case "$equality" in
-    0) : ;;
-    1)
-      record_cap browser-use-skill manual "preserved modified $dest; it differs from the repository copy (content, file type, executable bit or symlink target), so remove it, reconcile it, or select --browser both to keep both" ""
-      return 0
-      ;;
-    *)
-      record_cap browser-use-skill manual "left $dest in place: the shared tree-equality helper or python3 is unavailable, so setup did not verify it" ""
-      return 0
-      ;;
-  esac
-  if [ "$MODE" = check ]; then
-    record_cap browser-use-skill manual "managed browser-use copy is current; setup will move it to a backup for --browser aside" ""
-    return 0
-  fi
-  dir="$AGENT_DIR/skills-backups"
-  if ! mkdir -p "$dir"; then
-    record_cap browser-use-skill failed "cannot create $dir" ""
-    return 1
-  fi
-  backup="$dir/browser-use.$SETUP_STAMP"
-  if [ -e "$backup" ] || [ -L "$backup" ]; then backup="$backup-$$"; fi
-  if ! mv "$dest" "$backup"; then
-    record_cap browser-use-skill failed "cannot move $dest to $backup" ""
-    return 1
-  fi
-  record_cap browser-use-skill installed "removed the managed browser-use copy for --browser aside (backup: $backup)" ""
-}
-
 aside_cli_note() {
   if have aside; then
     record_cap aside-cli ready "Aside CLI present; setup never launches, logs in, updates or registers MCP" "$(tool_version aside --version)"
@@ -1001,48 +926,16 @@ aside_cli_note() {
 ensure_browser_skill() {
   record_cap browser ready "selected backend: ${BROWSER:-browser-use} (${BROWSER_SELECTION_NOTE:-default})" ""
   case "${BROWSER:-browser-use}" in
-    browser-use)
-      record_cap browser-skill ready "managed browser-use skill installs with the selected shared skills" ""
-      if [ -e "$HOME/.agents/skills/aside-browser" ] || [ -L "$HOME/.agents/skills/aside-browser" ]; then
-        record_cap aside-browser-skill manual "installed $HOME/.agents/skills/aside-browser is not selected for --browser browser-use; setup leaves it in place, so remove it or select --browser both to keep both" ""
-      fi
-      ;;
-    both)
-      aside_cli_note
-      if aside_browser_skill_present; then
-        record_cap aside-browser-skill ready "managed aside-browser skill present" ""
-      else
-        record_cap aside-browser-skill manual "aside-browser is selected by --browser both but not installed; rerun setup so the shared-skill phase installs it" ""
-      fi
-      if browser_use_skill_present; then
-        record_cap browser-use-skill ready "managed browser-use skill present" ""
-      else
-        record_cap browser-use-skill manual "browser-use is selected by --browser both but not installed; rerun setup so the shared-skill phase installs it" ""
-      fi
-      if aside_browser_skill_present && browser_use_skill_present; then
-        record_cap browser-skill ready "both managed browser skills present; Aside for signed-in sites, browser-use for isolated testing" ""
-      else
-        record_cap browser-skill manual "both browser skills are selected; one is missing until the shared-skill phase installs it" ""
-      fi
-      ;;
-    none)
-      record_cap browser-skill manual "browser skill not provisioned and not removed (--browser none)" ""
-      ;;
-    aside)
+    aside|both)
       aside_cli_note
       if aside_browser_skill_present; then
         record_cap browser-skill ready "managed aside-browser skill present; installed with the selected shared skills" ""
-        if [ "${BROWSER_SKILL_RECONCILED:-0}" -ne 1 ]; then
-          remove_conflicting_browser_use_skill || true
-        fi
       else
         record_cap browser-skill manual "aside-browser is selected but not installed; rerun setup so the shared-skill phase installs the bundled skill" ""
-        if [ -e "$HOME/.agents/skills/browser-use" ] || [ -L "$HOME/.agents/skills/browser-use" ]; then
-          record_cap browser-use-skill manual "kept the installed browser-use skill because aside-browser is not installed; rerun setup or select --browser both to keep both" ""
-        else
-          record_cap browser-use-skill ready "not installed" ""
-        fi
       fi
+      ;;
+    browser-use|none)
+      record_cap browser-skill manual "no managed browser skill is provisioned for ${BROWSER:-browser-use}; the browser-use skill is retired" ""
       ;;
   esac
   return 0

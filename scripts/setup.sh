@@ -31,7 +31,6 @@ BROWSER=browser-use
 BROWSER_EXPLICIT=0
 BROWSER_SELECTION_NOTE="default"
 BROWSER_SKIPPED=0
-BROWSER_SKILL_RECONCILED=0
 NODE_MIN=22.19.0
 NPM_MIN=10.0.0
 PI_MIN=1.4.0
@@ -49,13 +48,13 @@ It is non-interactive and rerunnable.
   --agent-dir DIR          Pi agent config directory (default: $PI_CODING_AGENT_DIR or ~/.pi/agent).
   --report-dir DIR         Write setup-report.md, setup-report.json and logs there.
   --skip LIST              Skip groups: runtimes,packages,skills,desktop,chrome,browser,herdr,cua,slack.
-  --browser BACKEND        Browser backend for this host: browser-use (default), aside, both
-                           or none. browser-use installs the uv/Python CLI and its managed
-                           skill. aside installs the bundled managed aside-browser skill and
-                           never launches, logs in or updates Aside. both installs both skills
-                           and the CLI, keeps them side by side, and never transfers cookies
-                           between them. none skips both. The choice is explicit; it is never
-                           inferred from the OS.
+  --browser BACKEND        Browser backend for this host: aside, both, none, or legacy
+                           browser-use (default). browser-use and both install the uv/Python
+                           CLI; neither installs the retired browser-use skill. aside and both
+                           install the managed aside-browser skill. Setup never launches, logs
+                           in or updates Aside, and never transfers cookies between backends.
+                           none skips both. The choice is explicit; it is never inferred from
+                           the OS.
   --desktop                Opt in to the private Ubuntu/Debian virtual desktop for Cua:
                            Xvfb + full XFCE + session D-Bus + AT-SPI + ffmpeg, started through
                            a systemd user unit. Not installed on the default path.

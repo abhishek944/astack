@@ -1,6 +1,6 @@
 {
   "snapshot": "2026-11-17",
-  "skills": 18,
+  "skills": 17,
   "files": [
     {
       "path": "skills/aside-browser/SKILL.md",
@@ -9,17 +9,7 @@
     },
     {
       "path": "skills/browser-testing/SKILL.md",
-      "sha256": "4ef25f7828cdba0ef26198942b389b70cd9616441e3d67b956619f783484ed96",
-      "executable": false
-    },
-    {
-      "path": "skills/browser-use/SKILL.md",
-      "sha256": "ef1386cda8c29df45ab782a6e0049c62d0c4374e785e9321e4e76ae6894e1ab0",
-      "executable": false
-    },
-    {
-      "path": "skills/browser-use/scripts/headless.py",
-      "sha256": "6ef223a40c841abf42dd9d44d392479448e214d2ed334b61657c100f114d3371",
+      "sha256": "59b73b082d7172d5dbc0d768d9f059f6871243f26de4c853fb210cc8a6e85bde",
       "executable": false
     },
     {
@@ -29,7 +19,7 @@
     },
     {
       "path": "skills/computer-use/SKILL.md",
-      "sha256": "c5205b3cb88d79f678aff424badcfb31442b4024e001306cb233d2a70d375569",
+      "sha256": "4022c2506041c9300ad95ff672f9fa84a33733458268c4ba7dd7c465ee9e070e",
       "executable": false
     },
     {

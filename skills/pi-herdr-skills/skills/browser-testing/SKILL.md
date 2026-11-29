@@ -1,21 +1,21 @@
 ---
 name: browser-testing
-description: "Read before any real-browser work, including browsing, online research, website interaction, screenshots, downloads, UI checks, forms or browser QA. Chooses signed-in versus isolated browser modes, resolves the signed-in context, sets verification discipline, and protects the user's browser. Does not replace the selected browser skill: read aside-browser or browser-use for live operation."
+description: "Read before any real-browser work, including browsing, online research, website interaction, screenshots, downloads, UI checks, forms or browser QA. Chooses signed-in versus isolated browser modes, resolves the signed-in context, sets verification discipline, and protects the user's browser. Does not replace the selected browser tool: read aside-browser or the available browser automation CLI guidance for live operation."
 ---
 
 # Browser work and testing
 
-Use this skill whenever a task needs a real browser for browsing, online research, website interaction, screenshots, downloads, testing, UI checks, forms or extraction. It is the shared policy for all browser work, not only QA; the host's selected browser skill still owns the live browser and its current CLI or launcher instructions. Follow the selected skill's live documentation for current commands and APIs.
+Use this skill whenever a task needs a real browser for browsing, online research, website interaction, screenshots, downloads, testing, UI checks, forms or extraction. It is the shared policy for all browser work, not only QA; the selected browser tool still owns the live browser and its current CLI or launcher instructions. Follow that tool's live documentation for current commands and APIs.
 
 Follow global `implement` for Work/Todo tracking and artifact paths, and keep the surrounding task under `no-unit-tests` and `no-arbitrary-limits`.
 
 ## Pick the right browser mode
 
 - Use `aside-browser` for signed-in work: sites the user is already signed in to and their real browser profile. Read its live `aside guide` before driving it.
-- Use `browser-use` for isolated testing: service tests, screenshots, forms and extraction on a fresh private profile that must not touch the user's sessions. Read its launcher and rules before driving it.
+- Use an available isolated browser automation CLI for testing: service tests, screenshots, forms and extraction on a fresh private profile that must not touch the user's sessions. Read that CLI's current documentation before driving it.
 - Keep the two modes separate. Never copy cookies, storage, profiles or credentials between them, and never attach an isolated tester to a signed-in personal Chrome to reuse a session it does not own.
-- If the isolated capability is not installed because the host selected `--browser aside`, say plainly that isolated headless testing is unavailable and that `--browser both` or `--browser browser-use` provides it. Do not silently substitute the signed-in profile, invent an Aside-side equivalent, or claim a dependency that is not installed. Signed-in work with Aside alone is unaffected.
-- This shared policy owns the mode choice; the selected browser skill owns live operation.
+- If no isolated browser capability is installed, say plainly that isolated headless testing is unavailable. Do not silently substitute the signed-in profile, invent an Aside-side equivalent, or claim a dependency that is not installed. Signed-in work with Aside alone is unaffected.
+- This shared policy owns the mode choice; the selected browser tool owns live operation.
 
 ## Resolve and verify the signed-in context
 
@@ -38,7 +38,7 @@ These rules apply to all signed-in Aside work, including research and site inter
 ## Use documented surfaces and a bounded REPL fallback
 
 - Read `aside guide` and its REPL reference, and use only the APIs they document. Do not assume Playwright event, callback or redirect-observation behavior.
-- Keep Aside first. Try `aside exec` for the authorized task with documented `--json`/`--timeout` output and session state. On localhost QA, `aside exec` has been observed ending sessions `errored`/`aborted` and exiting 1 with no answer; `aside session list --json` and `aside session inspect <id>` showed only status, while one documented `aside repl` session using `listBrowserTabs()`, `attachBrowserTab(targetId)` and `snapshot(page, { interactive: true })` completed the same check. Make at most one additional bounded retry only after a concrete state change or documented recovery. If it fails the same way, read `aside guide repl` and use the REPL for the remaining same-target verification. Do not switch to `browser-use` because of an Aside tooling failure; it remains the isolated-testing mode only.
+- Keep Aside first. Try `aside exec` for the authorized task with documented `--json`/`--timeout` output and session state. On localhost QA, `aside exec` has been observed ending sessions `errored`/`aborted` and exiting 1 with no answer; `aside session list --json` and `aside session inspect <id>` showed only status, while one documented `aside repl` session using `listBrowserTabs()`, `attachBrowserTab(targetId)` and `snapshot(page, { interactive: true })` completed the same check. Make at most one additional bounded retry only after a concrete state change or documented recovery. If it fails the same way, read `aside guide repl` and use the REPL for the remaining same-target verification. Do not switch browser tools because of an Aside tooling failure; isolated testing remains a separate mode only.
 - Keep the fallback in the same owned context. Use the already selected account, profile and host. Attach only the matching existing tab reported by `listBrowserTabs()`; use `openTab(url)` only when no relevant tab exists or the task explicitly asks for a new one. Close only tabs this REPL created and leave every user tab as found. If the target tab or profile is ambiguous, stop and ask with the concrete candidates.
 - Reuse one REPL session for the authorized verification. Bindings persist within an `aside repl` session, while a one-shot invocation owns and closes its tabs. Keep related inspect, action and verify calls together, and confirm each action with a fresh `snapshot()` instead of relying on an unobserved callback or redirect. Do not add polling or instrumentation recipes or frameworks.
 

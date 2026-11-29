@@ -29,14 +29,6 @@ The `agent-review`, `no-unit-tests`, `no-arbitrary-limits` and `ui-ux-testing` s
 - External reference: the optional `principle-encode-lessons-in-structure` pointer links to the verified canonical file at `08bd59b37834550f5e8fa0bb5e8852204a7534cf` instead of naming an unbundled local skill.
 - Adaptations: removed Cursor-only `paths` frontmatter and `disable-model-invocation` so Pi's description-based routing can load the skill for `.ts`/`.tsx` work; bundled the upstream `principle-type-system-discipline` and `principle-boundary-discipline` skills under `references/` and updated references to those local files; converted the optional `encode-lessons-in-structure` pointer to its pinned upstream Markdown URL. Rule text and examples are otherwise unchanged.
 
-## browser-use
-
-- Covered files: `skills/browser-use/`
-- Upstream: [browser-use/browser-use](https://github.com/browser-use/browser-use)
-- License: MIT
-- Copyright: Copyright (c) 2024 Gregor Zunic
-- Required text: [`third_party/licenses/browser-use-MIT.txt`](third_party/licenses/browser-use-MIT.txt)
-
 ## aside-browser
 
 - Covered files: `skills/aside-browser/`
