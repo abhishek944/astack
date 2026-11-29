@@ -5,11 +5,13 @@ import { createServer } from "node:net";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { object } from "./herdr.js";
 
 const execFileAsync = promisify(execFile);
+const PACKAGE_ROOT = fileURLToPath(new URL("..", import.meta.url));
 
 export type AgentBrowserMode = "isolated" | "running";
 
@@ -132,6 +134,16 @@ async function isExecutable(path: string): Promise<boolean> {
   }
 }
 
+async function resolveDevtoolsEntry(): Promise<string> {
+  try {
+    return await resolveExecutable("PI_HERDR_DEVTOOLS_MCP_BIN", "chrome-devtools-mcp");
+  } catch {
+    const bundled = join(PACKAGE_ROOT, "node_modules", ".bin", "chrome-devtools-mcp");
+    if (await isExecutable(bundled)) return bundled;
+    throw new Error("Chrome DevTools MCP is not discoverable. Reinstall pi-herdr dependencies (npm install in the package), or set PI_HERDR_DEVTOOLS_MCP_BIN to its executable.");
+  }
+}
+
 async function resolveExecutable(envName: string, fallback: string): Promise<string> {
   const configured = process.env[envName];
   if (configured) {
@@ -139,7 +151,13 @@ async function resolveExecutable(envName: string, fallback: string): Promise<str
     if (!(await isExecutable(candidate))) throw new Error(`${envName} does not name an executable file. Set it to the installed command or its absolute path.`);
     return candidate;
   }
-  for (const directory of (process.env.PATH ?? "").split(sep)) {
+  const directories = [
+    ...(process.env.PATH ?? "").split(sep),
+    join(homedir(), ".local", "bin"),
+    "/usr/local/bin",
+    "/opt/homebrew/bin",
+  ];
+  for (const directory of new Set(directories)) {
     if (!directory) continue;
     const candidate = join(directory, fallback);
     if (await isExecutable(candidate)) return candidate;
@@ -348,16 +366,17 @@ async function waitForConnection(binary: string, env: NodeJS.ProcessEnv, cwd: st
 async function provisionIsolated(input: { pi: ExtensionAPI; cwd: string; sessionId: string; workId: string; taskId: string; taskDir: string; signal?: AbortSignal }): Promise<PreparedBrowser> {
   const { pi, cwd, sessionId, workId, taskId, taskDir, signal } = input;
   const browseBinary = await resolveExecutable("PI_HERDR_BROWSE_BIN", "browse");
-  const devtoolsEntry = await resolveExecutable("PI_HERDR_DEVTOOLS_MCP_BIN", "chrome-devtools-mcp");
+  const devtoolsEntry = await resolveDevtoolsEntry();
   const asideBinary = process.env.PI_HERDR_ASIDE_BIN
     ? resolve(process.env.PI_HERDR_ASIDE_BIN)
     : process.platform === "darwin" ? "/Applications/Aside.app/Contents/MacOS/Aside" : "";
   if (!asideBinary || !(await isExecutable(asideBinary))) {
     throw new Error("Isolated browsing requires the Aside browser executable. Set PI_HERDR_ASIDE_BIN to its absolute path; no browser is installed automatically.");
   }
-  const extensionSource = process.env.PI_HERDR_BROWSE_EXTENSION_DIR;
-  if (!extensionSource || !isAbsolute(extensionSource)) {
-    throw new Error("Isolated browsing requires PI_HERDR_BROWSE_EXTENSION_DIR to be the absolute path of an unpacked Browse extension build. No extension is installed automatically.");
+  const configuredExtension = process.env.PI_HERDR_BROWSE_EXTENSION_DIR;
+  const extensionSource = configuredExtension ? resolve(configuredExtension) : join(PACKAGE_ROOT, "assets", "browser-extension");
+  if (configuredExtension && !isAbsolute(configuredExtension)) {
+    throw new Error("PI_HERDR_BROWSE_EXTENSION_DIR must be an absolute path when set. The package-owned extension is used when it is unset.");
   }
   try {
     await access(join(extensionSource, "manifest.json"), constants.R_OK);

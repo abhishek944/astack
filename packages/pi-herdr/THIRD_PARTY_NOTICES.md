@@ -12,4 +12,15 @@ The Agent lifecycle implementation and supporting CLI/rendering code were extrac
 - Origin recorded by pi-herdr-skills: a generated skill from installed Herdr 0.8.2, with original SHA-256 `98d25cfb19404df5632c0468ec9b094fa99c3108ed2e5f621bdf8e0e1429dc51`. That hash identifies the original import, **not** the currently bundled bytes.
 - The bundled copy comes from the current pi-herdr-skills working source and includes local adaptations for Core/hc, visible app tabs, Pi agent tools, monitoring, tracking, artifact ownership, and delegated timing. This extraction updates the package owner reference to pi-herdr. The upstream repository had no NOTICE file at the recorded import.
 
+## Browse browser extension
+
+- Covered files: `assets/browser-extension/`.
+- Upstream: [anomalyco/browse](https://github.com/anomalyco/browse), package `browse` 0.1.5, unpacked extension 0.1.6.311.
+- License: MIT; see [required license text](third_party/licenses/browse-MIT.txt).
+- The bundled build is the unpacked development extension used in the verified isolated Aside flow. AgentCreate copies it into each task-owned browser directory and writes a fresh one-time pairing file there; no personal profile or global MCP configuration is involved.
+
+## Chrome DevTools MCP
+
+Chrome DevTools MCP 1.14.0 is installed as an npm dependency for internal browser provisioning. It is not bundled in `files/` and is not exposed to workers; its own installed package provides its license and notices.
+
 The MIT license for Agent code does not relicense the Apache-2.0-derived skill. The bundled `skills/model-routing-policy/` skill is original package content under that MIT license and contains no third-party material.

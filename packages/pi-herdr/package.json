@@ -16,9 +16,11 @@
   ],
   "files": [
     "dist/",
+    "assets/browser-extension/",
     "skills/herdr/",
     "skills/model-routing-policy/",
     "third_party/licenses/herdr-Apache-2.0.txt",
+    "third_party/licenses/browse-MIT.txt",
     "THIRD_PARTY_NOTICES.md",
     "README.md",
     "LICENSE"
@@ -62,5 +64,8 @@
   },
   "publishConfig": {
     "access": "public"
+  },
+  "dependencies": {
+    "chrome-devtools-mcp": "1.14.0"
   }
 }
