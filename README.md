@@ -61,7 +61,7 @@ The tables below list the current source-of-record surface: registered tool name
 
 ### Standalone global skills
 
-`skills/pi-herdr-skills` owns these ten standalone skills. A host installs the managed `aside-browser` skill with `--browser aside` or `--browser both`, or installs no browser skill with the legacy `browser-use` value or `--browser none`; none is bundled by a package.
+`skills/pi-herdr-skills` owns these ten standalone skills. The default browser selection is `aside`; `both` is a legacy alias for Aside, while `none` and legacy `browser-use` install no browser skill. No browser automation CLI is provisioned; none of these skills is bundled by a package.
 
 | Skill | Purpose | Invocation |
 |---|---|---|
@@ -80,7 +80,7 @@ All skills, including package-bundled skills, use Pi's generic `/skill:<name>` c
 
 The repo-wide `browser-testing` skill carries the shared verification and user-browser safety policy on every backend; it does not own a browser. The selected browser tool owns live operation.
 
-The retired `browser-use` skill is no longer managed or installed. A host can declare `--browser aside` or `--browser both` to install the bundled managed `aside-browser` skill; `--browser none` and the legacy `browser-use` value install no browser skill. The Browser Use CLI is separate from the retired skill and remains available when installed. See [SETUP.md](SETUP.md#browser-backend-selection).
+The retired `browser-use` skill and Browser Use CLI are no longer installed or provisioned. The default `--browser aside` installs the managed `aside-browser` skill; `both` is a legacy alias for Aside, and `none` or legacy `browser-use` installs no browser skill. See [SETUP.md](SETUP.md#browser-backend-selection) for the viewport-capture tradeoff.
 
 ## Requirements
 
@@ -97,7 +97,7 @@ bash scripts/setup.sh           # install missing runtimes/capabilities, build, 
 npm run setup                   # same entry after Node exists
 ```
 
-It prepares every package independently, registers the 11 local packages, syncs the selected shared skills, and reports each capability as ready/installed/manual/unsupported/failed. The browser selection is explicit: `--browser aside`, `--browser both`, `--browser none`, or the legacy `browser-use` value. Existing tools, auth, package entries, modified skills, sessions, and user services are preserved; by default only `settings.json` packages and the managed `cua-driver` MCP launch can change, with backups. On macOS, the exact old bare-driver entry is migrated to the signed no-overlay launcher; custom commands and arguments stay untouched. See [SETUP.md](SETUP.md) for options, platform notes, and the Slack delegation boundary.
+It prepares every package independently, registers the 11 local packages, syncs the selected shared skills, and reports each capability as ready/installed/manual/unsupported/failed. The browser skill selection is explicit: `--browser aside` (default), `--browser both`, `--browser none`, or legacy `browser-use`. Existing tools, auth, package entries, modified skills, sessions, and user services are preserved; by default only `settings.json` packages and the managed `cua-driver` MCP launch can change, with backups. On macOS, the exact old bare-driver entry is migrated to the signed no-overlay launcher; custom commands and arguments stay untouched. See [SETUP.md](SETUP.md) for options, platform notes, and the Slack delegation boundary.
 
 A headless Ubuntu/Debian host can additionally opt in to a private desktop for the local Cua Driver. It is never installed by default:
 
@@ -135,7 +135,7 @@ node scripts/check.mjs --all   # npm run check plus the skills check
 
 - `npm run check` never installs or edits package metadata. It requires each directory's `node_modules` to exist and fails with the underlying tool error when dependencies are missing.
 - `npm run verify` runs `npm ci` in directories that have a lockfile and `npm install --no-package-lock` in `pi-firstmate` (the only unit without one), then runs the same checks.
-- `npm run check:skills` verifies `skills/pi-herdr-skills/skills-manifest.json` against the repository, then compares the selected `skills/*` entries with `~/.agents/skills/*`. It requires those global installs and does not touch package builds. The selection comes from `--browser`, then `$ASTACK_BROWSER`, then `~/.local/share/astack/env.sh`, then the legacy `browser-use` value. Add `-- --skill NAME` (repeatable, or `--skill=NAME`) to scope the global comparison; `bash skills/pi-herdr-skills/scripts/check-repo.sh --skill NAME` remains available for the global comparison alone. `--skill` still enforces the browser selection and does not replace the manifest check.
+- `npm run check:skills` verifies `skills/pi-herdr-skills/skills-manifest.json` against the repository, then compares the selected `skills/*` entries with `~/.agents/skills/*`. It requires those global installs and does not touch package builds. The selection comes from `--browser`, then `$ASTACK_BROWSER`, then `~/.local/share/astack/env.sh`, then `aside`. Add `-- --skill NAME` (repeatable, or `--skill=NAME`) to scope the global comparison; `bash skills/pi-herdr-skills/scripts/check-repo.sh --skill NAME` remains available for the global comparison alone. `--skill` still enforces the browser selection and does not replace the manifest check.
 - `npm run release:status` reads local Git, GitHub `main`, and npm state only; use `--strict` as a gate and `--format json` for machine-readable output. See [docs/RELEASING.md](docs/RELEASING.md).
 - None of these commands creates or runs unit tests.
 

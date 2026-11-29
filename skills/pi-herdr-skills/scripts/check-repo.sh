@@ -22,12 +22,11 @@ enforced. The comparison requires python3. This script checks installed/global
 equality only; run npm run check:manifest for the repository checksums and
 executable modes.
 
-  --browser BACKEND  Browser backend this host selected (default: $ASTACK_BROWSER,
+  --browser BACKEND  Browser skill selection for this host (default: $ASTACK_BROWSER,
                      else the ASTACK_BROWSER line in $ASTACK_HOME/env.sh, else
-                     the legacy browser-use value). aside and both verify the
-                     managed aside-browser skill; browser-use and none verify no
-                     managed browser skill. Legacy values keep recorded hosts
-                     working after the browser-use skill was retired.
+                     aside). aside and both verify the managed aside-browser
+                     skill; browser-use and none verify no managed browser skill.
+                     Legacy values keep recorded hosts working.
   --skill NAME       Check only this managed skill. Repeatable. NAME must be a
                      directory under skills/ and must be selected by the browser
                      backend when it is aside-browser.
@@ -74,11 +73,11 @@ if [[ -z $browser_selection ]]; then
     browser_selection=$(sed -n 's/^export ASTACK_BROWSER="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$env_file" | head -n 1)
   fi
 fi
-browser_selection=${browser_selection:-browser-use}
+browser_selection=${browser_selection:-aside}
 
 case "$browser_selection" in
   aside|browser-use|both|none) ;;
-  *) printf 'ERROR: unknown browser selection: %s (expected aside, browser-use, both or none)\n' "$browser_selection" >&2; exit 2 ;;
+  *) printf 'ERROR: unknown browser selection: %s (expected aside, both, none or legacy browser-use)\n' "$browser_selection" >&2; exit 2 ;;
 esac
 
 # The retired browser-use skill is no longer in the managed set. Legacy backend

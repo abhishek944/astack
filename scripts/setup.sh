@@ -27,7 +27,7 @@ SKIP_GROUPS=""
 KEEP_PACKAGE_PATHS=0
 NO_CONFIG=0
 ALLOW_ROOT=0
-BROWSER=browser-use
+BROWSER=aside
 BROWSER_EXPLICIT=0
 BROWSER_SELECTION_NOTE="default"
 BROWSER_SKIPPED=0
@@ -48,13 +48,13 @@ It is non-interactive and rerunnable.
   --agent-dir DIR          Pi agent config directory (default: $PI_CODING_AGENT_DIR or ~/.pi/agent).
   --report-dir DIR         Write setup-report.md, setup-report.json and logs there.
   --skip LIST              Skip groups: runtimes,packages,skills,desktop,chrome,browser,herdr,cua,slack.
-  --browser BACKEND        Browser backend for this host: aside, both, none, or legacy
-                           browser-use (default). browser-use and both install the uv/Python
-                           CLI; neither installs the retired browser-use skill. aside and both
-                           install the managed aside-browser skill. Setup never launches, logs
-                           in or updates Aside, and never transfers cookies between backends.
-                           none skips both. The choice is explicit; it is never inferred from
-                           the OS.
+  --browser BACKEND        Browser skill selection for this host: aside (default), both,
+                           none, or legacy browser-use. aside and both install the managed
+                           aside-browser skill; none and legacy browser-use install no browser
+                           skill. No browser automation CLI is provisioned. Setup never
+                           launches, logs in or updates Aside, and never transfers cookies
+                           between backends. The choice is explicit; it is never inferred
+                           from the OS.
   --desktop                Opt in to the private Ubuntu/Debian virtual desktop for Cua:
                            Xvfb + full XFCE + session D-Bus + AT-SPI + ffmpeg, started through
                            a systemd user unit. Not installed on the default path.
@@ -102,7 +102,7 @@ done
 case "$BROWSER" in
   browser-use|aside|both|none) ;;
   *)
-    echo "ERROR: unknown --browser value: $BROWSER (expected browser-use, aside, both or none)" >&2
+    echo "ERROR: unknown --browser value: $BROWSER (expected aside, both, none or legacy browser-use)" >&2
     exit 2
     ;;
 esac
@@ -246,14 +246,8 @@ fi
 if [ "$BROWSER_SKIPPED" -eq 1 ]; then
   record_cap browser manual "skipped by --skip browser (selected backend: $BROWSER, $BROWSER_SELECTION_NOTE)"
   record_cap browser-skill manual "skipped by --skip browser"
-  if [ "$BROWSER" = browser-use ] || [ "$BROWSER" = both ]; then
-    record_cap browser-use manual "skipped by --skip browser"
-  fi
 else
   ensure_browser_skill || true
-  if [ "$BROWSER" = browser-use ] || [ "$BROWSER" = both ]; then
-    ensure_browser_use || true
-  fi
 fi
 
 if [ "$ASTACK_DESKTOP" -eq 1 ]; then

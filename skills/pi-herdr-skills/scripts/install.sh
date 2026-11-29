@@ -25,13 +25,13 @@ Installs skills into ~/.agents/skills. No permission extension is required or in
                     missing/non-conflicting managed skills.
   --without NAME    NAME is not in this host's selected managed set: never install
                     it, never report it as a conflict, and never remove it. Repeatable.
-  --browser BACKEND Managed browser skill selection: aside, both, browser-use or
-                    none. The default resolves from $ASTACK_BROWSER, then the
-                    ASTACK_BROWSER line in $ASTACK_HOME/env.sh, then browser-use.
-                    aside and both select the managed aside-browser skill;
-                    browser-use and none select no managed browser skill. An
-                    unselected skill is never installed, never reported as a
-                    conflict, and never removed by this installer.
+  --browser BACKEND Managed browser skill selection: aside (default), both, none,
+                    or legacy browser-use. The default resolves from
+                    $ASTACK_BROWSER, then the ASTACK_BROWSER line in
+                    $ASTACK_HOME/env.sh, then aside. aside and both select the
+                    managed aside-browser skill; browser-use and none select no
+                    managed browser skill. An unselected skill is never installed,
+                    never reported as a conflict, and never removed.
   --uninstall       Remove matching installed skills. Modified files require
                     --force and are backed up before removal.
 
@@ -76,8 +76,7 @@ if [[ $force -eq 1 && $skip_conflicts -eq 1 ]]; then
 fi
 
 # Resolve the selection the same way setup and check-repo do: explicit flag,
-# then $ASTACK_BROWSER, then the recorded env.sh, then the legacy browser-use
-# default, which now means no managed browser skill.
+# then $ASTACK_BROWSER, then the recorded env.sh, then the aside default.
 if [[ -z $browser_selection ]]; then
   browser_selection=${ASTACK_BROWSER:-}
 fi
@@ -87,7 +86,7 @@ if [[ -z $browser_selection ]]; then
     browser_selection=$(sed -n 's/^export ASTACK_BROWSER="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$env_file" | head -n 1)
   fi
 fi
-browser_selection=${browser_selection:-browser-use}
+browser_selection=${browser_selection:-aside}
 
 # The retired browser-use skill is no longer part of the managed set. The
 # legacy backend names are still accepted so recorded selections keep working:
@@ -97,7 +96,7 @@ case "$browser_selection" in
   aside|both) : ;;
   browser-use|none) without+=(aside-browser) ;;
   *)
-    echo "Unknown --browser value: $browser_selection (expected browser-use, aside, both or none)." >&2
+    echo "Unknown --browser value: $browser_selection (expected aside, both, none or legacy browser-use)." >&2
     usage >&2
     exit 2
     ;;

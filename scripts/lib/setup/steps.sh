@@ -185,7 +185,7 @@ ensure_uv() {
     return 0
   fi
   if [ "$MODE" = check ]; then
-    record_cap uv manual "uv not found (needed for browser-use/Python 3.12)" ""
+    record_cap uv manual "uv not found (needed for Python 3.12 tooling)" ""
     return 0
   fi
   mkdir -p "$LOG_DIR" "$HOME/.local/bin"
@@ -416,8 +416,8 @@ write_env_file() {
   if [ "$MODE" = check ]; then
     if [ -f "$env_file" ]; then
       recorded=$(sed -n 's/^export ASTACK_BROWSER="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$env_file" 2>/dev/null | head -n 1)
-      if [ -n "$recorded" ] && [ "$recorded" != "${BROWSER:-browser-use}" ]; then
-        record_cap env-file manual "$env_file records browser backend $recorded; rerun setup to record ${BROWSER:-browser-use}" ""
+      if [ -n "$recorded" ] && [ "$recorded" != "${BROWSER:-aside}" ]; then
+        record_cap env-file manual "$env_file records browser backend $recorded; rerun setup to record ${BROWSER:-aside}" ""
       else
         record_cap env-file ready "source $env_file in a new shell" ""
       fi
@@ -433,7 +433,7 @@ write_env_file() {
     printf 'export ASTACK_HOME="%s"\n' "$ASTACK_HOME"
     printf 'export PATH="%s:$HOME/.local/bin:$PATH"\n' "$ASTACK_BIN"
     printf '# Browser backend selected with --browser; scripts/check-repo.sh reads it.\n'
-    printf 'export ASTACK_BROWSER="%s"\n' "${BROWSER:-browser-use}"
+    printf 'export ASTACK_BROWSER="%s"\n' "${BROWSER:-aside}"
   } >"$tmp"
   if [ -f "$env_file" ] && cmp -s "$tmp" "$env_file"; then
     rm -f "$tmp"
@@ -612,7 +612,7 @@ skill_without_list() {
     printf 'aside-browser'
     return 0
   fi
-  case "${BROWSER:-browser-use}" in
+  case "${BROWSER:-aside}" in
     browser-use|none) printf 'aside-browser' ;;
     aside|both) : ;;
   esac
@@ -639,7 +639,7 @@ install_skills() {
     record_cap shared-skills failed "shared installer missing"
     return 1
   fi
-  selection=${BROWSER:-browser-use}
+  selection=${BROWSER:-aside}
   if [ "${BROWSER_SKIPPED:-0}" -eq 1 ]; then
     selection=none
   fi
@@ -924,8 +924,8 @@ aside_cli_note() {
 }
 
 ensure_browser_skill() {
-  record_cap browser ready "selected backend: ${BROWSER:-browser-use} (${BROWSER_SELECTION_NOTE:-default})" ""
-  case "${BROWSER:-browser-use}" in
+  record_cap browser ready "selected backend: ${BROWSER:-aside} (${BROWSER_SELECTION_NOTE:-default})" ""
+  case "${BROWSER:-aside}" in
     aside|both)
       aside_cli_note
       if aside_browser_skill_present; then
@@ -935,55 +935,10 @@ ensure_browser_skill() {
       fi
       ;;
     browser-use|none)
-      record_cap browser-skill manual "no managed browser skill is provisioned for ${BROWSER:-browser-use}; the browser-use skill is retired" ""
+      record_cap browser-skill manual "no managed browser skill is provisioned for ${BROWSER:-aside}" ""
       ;;
   esac
   return 0
-}
-
-ensure_browser_use() {
-  local cli python
-  cli=$(command -v browser-use 2>/dev/null || true)
-  if [ -n "$cli" ]; then
-    python="$(uv tool dir 2>/dev/null)/browser-use/bin/python"
-    if [ -x "$python" ] && PYTHONDONTWRITEBYTECODE=1 "$python" -c 'import browser_harness' >/dev/null 2>&1; then
-      record_cap browser-use ready "Python CLI + browser-harness verified" "$(tool_version browser-use --version)"
-      return 0
-    fi
-  fi
-  if [ "$MODE" = check ]; then
-    record_cap browser-use manual "browser-use CLI/browser-harness not verified" ""
-    return 0
-  fi
-  mkdir -p "$LOG_DIR"
-  if ! have uv; then
-    record_cap browser-use failed "uv unavailable; cannot install browser-use"
-    return 1
-  fi
-  if [ -n "$cli" ]; then
-    # Evidenced repair of a broken harness installation, not a routine upgrade.
-    if ! uv tool install --python 3.12 --force browser-use >>"$LOG_DIR/browser-use.log" 2>&1; then
-      tail_log "$LOG_DIR/browser-use.log"
-      record_cap browser-use failed "browser-use repair failed"
-      return 1
-    fi
-  else
-    if ! uv tool install --python 3.12 browser-use >>"$LOG_DIR/browser-use.log" 2>&1; then
-      tail_log "$LOG_DIR/browser-use.log"
-      record_cap browser-use failed "browser-use install failed"
-      return 1
-    fi
-  fi
-  export PATH="$HOME/.local/bin:$PATH"
-  hash -r 2>/dev/null || true
-  cli=$(command -v browser-use 2>/dev/null || true)
-  python="$(uv tool dir 2>/dev/null)/browser-use/bin/python"
-  if [ -n "$cli" ] && [ -x "$python" ] && PYTHONDONTWRITEBYTECODE=1 "$python" -c 'import browser_harness' >/dev/null 2>&1; then
-    record_cap browser-use installed "Python CLI + browser-harness installed" "$(tool_version browser-use --version)"
-  else
-    record_cap browser-use failed "browser-use installed but harness import failed"
-    return 1
-  fi
 }
 
 install_official_script() {

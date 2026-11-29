@@ -26,18 +26,16 @@ The installer copies this repository's skills into the shared global `~/.agents/
 
 Use `./scripts/install.sh --skip-conflicts` when some managed skills are locally modified but you still want missing/non-conflicting managed skills installed. It leaves every conflicting directory untouched, installs only missing or already-compatible skills, and reports the preserved conflicts. The default still refuses to overwrite conflicts; `--force` remains the only replacement route, and `--force`/`--skip-conflicts` are mutually exclusive.
 
-The managed browser skill set has one option: `aside-browser`. `./scripts/install.sh` resolves the selection from `--browser`, then `$ASTACK_BROWSER`, then the recorded `$ASTACK_HOME/env.sh`, then the legacy `browser-use` value. The retired `browser-use` skill is no longer installed; the legacy value means no managed browser skill. Pass `--browser aside` or `--browser both` to install the managed Aside skill, or `--browser browser-use` or `--browser none` for no browser skill:
+The managed browser skill set has one option: `aside-browser`. `./scripts/install.sh` resolves the selection from `--browser`, then `$ASTACK_BROWSER`, then the recorded `$ASTACK_HOME/env.sh`, then `aside`. The retired `browser-use` skill and CLI are not installed; the legacy value means no managed browser skill. Pass `--browser aside` to install the managed Aside skill, or `--browser none` for no browser skill:
 
 ```bash
 ./scripts/install.sh --browser aside
-./scripts/install.sh --browser browser-use
-./scripts/install.sh --browser both
 ./scripts/install.sh --browser none
 ```
 
 `--without NAME` remains the generic explicit exclusion for any managed skill: the name is never installed, never reported as a conflict, and never removed implicitly. For example, `--without commit` excludes that skill on this host.
 
-`scripts/check-repo.sh` verifies the declared selection, so a deliberate omission is still checked instead of silently skipped. It reads `--browser aside|browser-use|both|none`, then `$ASTACK_BROWSER`, then the `ASTACK_BROWSER` line in `$ASTACK_HOME/env.sh`, then the legacy `browser-use` default. With `aside` or `both` it verifies the managed `aside-browser` skill. With `browser-use` or `none` it verifies no managed browser skill and leaves an installed Aside copy untouched. An installed copy of the retired `browser-use` skill is not part of this check.
+`scripts/check-repo.sh` verifies the declared selection, so a deliberate omission is still checked instead of silently skipped. It reads `--browser aside|browser-use|both|none`, then `$ASTACK_BROWSER`, then the `ASTACK_BROWSER` line in `$ASTACK_HOME/env.sh`, then the `aside` default. With `aside` or `both` it verifies the managed `aside-browser` skill. With `browser-use` or `none` it verifies no managed browser skill and leaves an installed Aside copy untouched. An installed copy of the retired `browser-use` skill or CLI is not part of this check.
 
 By default it checks every managed skill and reports every mismatch before exiting 1. Each mismatch lists its differing relative paths with the reason (missing entry, content, executable mode, type or symlink target), using the same tree comparison as the installer. Pass repeatable `--skill NAME` options to check only named skills; the browser selection is still validated. A named skill must exist in the repository and must be selected by the browser backend when it is `aside-browser`. Usage errors exit 2, a clean check exits 0, and any mismatch or missing installed skill exits 1. The check requires `python3` for the shared tree comparison. This script checks installed/global equality only; `npm run check` runs the manifest verification first.
 
@@ -106,7 +104,7 @@ If an installed skill was modified, uninstall refuses to remove it unless you ad
 | `ui-copy` | Writes and reviews interface text: cuts filler and restated labels while keeping required warnings, error text, labels and accessibility instructions. |
 | `typescript-best-practices` | Applies type-system rules to TypeScript work: discriminated unions, branded types, boundary validation, exhaustive variants, and schema-derived types. |
 
-These seventeen skills are the complete set this installer owns. `browser-use` and `none` install no browser skill, for sixteen managed skills; `--browser aside` or `--browser both` installs the managed `aside-browser` skill for all seventeen. Every non-browser skill is always installed. Some of them depend on other installed skills by name. Install the complete set rather than copying only `implement`, unless a host deliberately selects no browser skill.
+These seventeen skills are the complete set this installer owns. The default `aside` selection installs the managed `aside-browser` skill for all seventeen; `browser-use` and `none` install no browser skill, for sixteen managed skills. Every non-browser skill is always installed. Some of them depend on other installed skills by name. Install the complete set rather than copying only `implement`, unless a host deliberately selects no browser skill.
 
 ### Package-owned skills
 
@@ -248,7 +246,7 @@ Old policy files and review logs are not needed by the skills. Removing the exte
 
 ### Browser workflow tooling
 
-Browser-based visual work can use an already-installed browser automation CLI. This repository no longer manages a `browser-use` skill or provisions that CLI as part of the shared skills. Install and maintain browser tooling separately where a package requires it.
+Browser-based visual work must use an already-installed browser tool. This repository no longer manages the `browser-use` skill or provisions any browser automation CLI. Install and maintain browser tooling separately where a package requires it.
 
 Browser actions use Python through standard input with pre-imported helpers. The older command-mode interface (`--session`, `open`, `state`, `click`, `input`, `eval`, and `record start/stop`) is not supported by the bundled skill.
 
