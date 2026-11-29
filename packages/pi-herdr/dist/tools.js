@@ -343,7 +343,7 @@ export function registerAgentTools(pi) {
             if (hasOwnershipLabels && typeof workId === "string" && typeof taskId === "string" && typeof taskDirLabel === "string") {
                 const taskDir = validateTaskDir({ cwd: ctx.cwd, sessionId, workId, taskId, taskDir: taskDirLabel });
                 try {
-                    browser = await cleanupBrowserForTask(ctx.cwd, taskDir);
+                    browser = await cleanupBrowserForTask(ctx.cwd, taskDir, params.terminalId);
                 }
                 catch (error) {
                     browserCleanupError = error instanceof Error ? error.message : String(error);

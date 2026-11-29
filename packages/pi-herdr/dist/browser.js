@@ -1,9 +1,9 @@
 import { execFile, spawn } from "node:child_process";
 import { constants } from "node:fs";
-import { access, cp, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { access, cp, lstat, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { promisify } from "node:util";
 import { object } from "./herdr.js";
@@ -46,7 +46,12 @@ async function run(command, args, env, cwd, signal, timeout = 30_000) {
 }
 async function runJson(command, args, env, cwd, signal, timeout = 30_000) {
     const stdout = await run(command, args, env, cwd, signal, timeout);
-    return object(JSON.parse(stdout));
+    try {
+        return object(JSON.parse(stdout));
+    }
+    catch {
+        throw new Error(`${command} returned invalid JSON while preparing browser access.`);
+    }
 }
 async function runAllowFailure(command, args, env, cwd, signal, timeout = 30_000) {
     try {
@@ -187,7 +192,7 @@ function assertOwnedManifest(taskDir, manifest) {
     const owned = [manifest.relayHome, manifest.extensionDir, manifest.profileDir, manifest.workerExtension, manifestPath(resolvedTaskDir)];
     if (owned.some((path) => {
         const relation = relative(browserRoot, resolve(path));
-        return !relation || relation.startsWith(`..${sep}`) || isAbsolute(relation);
+        return !relation || relation === ".." || relation.startsWith(`..${sep}`) || isAbsolute(relation);
     })) {
         throw new Error("The browser resource manifest names a path outside its task-owned browser directory.");
     }
@@ -279,10 +284,10 @@ async function waitForConnection(binary, env, cwd, signal) {
             return last;
         await sleep(500, signal);
     }
-    throw new Error(`The task-owned Browse relay did not connect to its isolated extension; no worker was launched. Last relay state: ${last?.pairingState ?? "unknown"}.`);
+    throw new Error("The task-owned Browse relay did not connect to its isolated extension; no worker was launched. Inspect the task-owned relay log for readiness details.");
 }
 async function provisionIsolated(input) {
-    const { cwd, sessionId, workId, taskId, taskDir, signal } = input;
+    const { pi, cwd, sessionId, workId, taskId, taskDir, signal } = input;
     const browseBinary = await resolveExecutable("PI_HERDR_BROWSE_BIN", "browse");
     const devtoolsEntry = await resolveExecutable("PI_HERDR_DEVTOOLS_MCP_BIN", "chrome-devtools-mcp");
     const asideBinary = process.env.PI_HERDR_ASIDE_BIN
@@ -304,7 +309,13 @@ async function provisionIsolated(input) {
     const configuredPort = process.env.PI_HERDR_BROWSE_PORT;
     const candidates = configuredPort === undefined ? DISCOVERABLE_PORTS : [Number(configuredPort)];
     if (candidates.some((port) => !Number.isInteger(port) || !DISCOVERABLE_PORTS.includes(port))) {
-        throw new Error("PI_HERDR_BROWSE_PORT must be 19988 or 19990-19997 (Browse's supported discovery ports; the default avoids the shared 19988 port).");
+        throw new Error("PI_HERDR_BROWSE_PORT must be one of Browse's discovery ports: 19990-19997. Port 19988 is reserved for the shared relay.");
+    }
+    const server = serverName(taskId);
+    const configuredNames = await configuredServerNames(cwd);
+    const registeredNames = pi.getMcpServers().map((entry) => entry.name);
+    if ([...configuredNames, ...registeredNames].some((name) => name.replace(/[-_]/g, "_") === server)) {
+        throw new Error(`The generated Browse MCP server name ${server} collides with an existing MCP server; no browser was provisioned.`);
     }
     const port = await freePort(candidates);
     const browserDir = join(taskDir, "browser");
@@ -312,7 +323,14 @@ async function provisionIsolated(input) {
     const profileDir = join(browserDir, "profile");
     const extensionDir = join(browserDir, "extension");
     const workerExtension = join(browserDir, `worker-${taskId.toLowerCase()}.ts`);
+    // Record ownership before the relay is started so early pairing/install failures can be cleaned.
+    const manifest = {
+        version: 1, sessionId, workId, taskId, mode: "isolated", status: "partial",
+        serverName: server, relayHome, relayPort: port, extensionDir, profileDir, workerExtension,
+        devtoolsEntry, browseBinary, asideBinary,
+    };
     await mkdir(browserDir, { recursive: true });
+    await writeManifest(manifest);
     await cp(extensionSource, extensionDir, { recursive: true, errorOnExist: true });
     const env = isolateEnv(relayHome, port);
     const pairingOutput = await runAllowFailure(browseBinary, ["pair", "--wait-seconds", "1"], env, cwd, signal, 15_000).catch(() => {
@@ -320,12 +338,6 @@ async function provisionIsolated(input) {
     });
     const code = parsePairingCode(pairingOutput);
     await writeFile(join(extensionDir, "relay-pairing.json"), `${JSON.stringify({ code, port }, null, 2)}\n`, { mode: 0o600 });
-    const manifest = {
-        version: 1, sessionId, workId, taskId, mode: "isolated", status: "partial",
-        serverName: serverName(taskId), relayHome, relayPort: port, extensionDir, profileDir, workerExtension,
-        devtoolsEntry, browseBinary, asideBinary,
-    };
-    await writeManifest(manifest);
     const client = startDevtools(workerExtension, devtoolsEntry, cwd, [
         "--headless", `--executablePath=${asideBinary}`, `--userDataDir=${profileDir}`,
         "--no-usage-statistics", "--no-performance-crux", "--categoryExtensions",
@@ -374,7 +386,7 @@ function runningBrowseNames(pi) {
     }
     return [...names].sort();
 }
-async function configuredBrowseServers(cwd) {
+async function configuredServerNames(cwd) {
     const names = new Set();
     for (const path of [join(homedir(), ".pi", "agent", "mcp.json"), join(cwd, ".pi", "mcp.json")]) {
         let text;
@@ -384,15 +396,23 @@ async function configuredBrowseServers(cwd) {
         catch {
             continue;
         }
-        const config = object(JSON.parse(text));
+        let config;
+        try {
+            config = object(JSON.parse(text));
+        }
+        catch {
+            throw new Error("A Pi MCP configuration file did not contain valid JSON; browser mode was not started.");
+        }
         const servers = object(config?.mcpServers);
         if (!servers)
             continue;
         for (const name of Object.keys(servers))
-            if (/browse/i.test(name))
-                names.add(name);
+            names.add(name);
     }
     return [...names];
+}
+async function configuredBrowseServers(cwd) {
+    return (await configuredServerNames(cwd)).filter((name) => /browse/i.test(name));
 }
 async function prepareRunning(pi, cwd) {
     const visible = runningBrowseNames(pi);
@@ -425,7 +445,9 @@ export async function recordBrowserTerminal(taskDir, terminalId) {
     await writeManifest(manifest);
 }
 export async function resumeBrowserDescriptor(taskDir) {
-    const manifest = await readManifest(manifestPath(taskDir));
+    const path = manifestPath(taskDir);
+    await assertNoSymlinkComponents(path);
+    const manifest = await readManifest(path);
     if (!manifest)
         return undefined;
     assertOwnedManifest(taskDir, manifest);
@@ -448,26 +470,65 @@ async function processAlive(pid) {
         return false;
     }
 }
-function killGroup(pid) {
-    try {
-        process.kill(-pid, "SIGTERM");
-    }
-    catch {
-        try {
-            process.kill(pid, "SIGTERM");
-        }
-        catch {
-            return;
-        }
+async function assertNoSymlinkComponents(target) {
+    const absolute = resolve(target);
+    const parsed = parse(absolute);
+    let current = parsed.root;
+    const directories = parsed.dir.slice(parsed.root.length).split(sep).filter(Boolean);
+    for (const part of [...directories, parsed.base]) {
+        current = join(current, part);
+        const stats = await lstat(current).catch(() => undefined);
+        if (!stats)
+            break;
+        if (stats.isSymbolicLink())
+            throw new Error("A browser resource path contains a symbolic link; refusing cleanup.");
     }
 }
-export async function cleanupBrowserForTask(cwd, taskDir) {
+async function processGroupId(pid) {
+    try {
+        const value = Number((await run("ps", ["-p", String(pid), "-o", "pgid="], process.env, process.cwd(), undefined, 5_000)).trim());
+        return Number.isInteger(value) && value > 0 ? value : undefined;
+    }
+    catch {
+        return undefined;
+    }
+}
+async function stopProcessGroup(pid) {
+    if (!Number.isInteger(pid) || pid <= 0)
+        return false;
+    if (await processGroupId(pid) !== pid)
+        return false;
+    try {
+        process.kill(-pid, "SIGTERM");
+        return true;
+    }
+    catch {
+        return false;
+    }
+}
+async function readRelayState(relayHome, port) {
+    try {
+        const value = object(JSON.parse(await readFile(join(relayHome, "relays", String(port), "relay.json"), "utf8")));
+        return {
+            ...(typeof value?.pid === "number" ? { pid: value.pid } : {}),
+            ...(typeof value?.instanceId === "string" ? { instanceId: value.instanceId } : {}),
+        };
+    }
+    catch {
+        return {};
+    }
+}
+export async function cleanupBrowserForTask(cwd, taskDir, expectedTerminalId) {
     const path = manifestPath(taskDir);
+    await assertNoSymlinkComponents(path);
     const manifest = await readManifest(path);
     if (!manifest)
         return undefined;
     assertOwnedManifest(taskDir, manifest);
-    return cleanupBrowser(cwd, path);
+    if (expectedTerminalId !== undefined && manifest.terminalId !== undefined && manifest.terminalId !== expectedTerminalId) {
+        throw new Error("The browser manifest belongs to a different terminal; refusing cleanup.");
+    }
+    return cleanupBrowser(cwd, path, expectedTerminalId);
 }
 async function waitUntilGone(pid, timeout = 5_000) {
     const deadline = Date.now() + timeout;
@@ -483,53 +544,74 @@ async function listenerPids(port) {
         return [];
     }
 }
-export async function cleanupBrowser(cwd, manifestPathInput) {
+export async function cleanupBrowser(cwd, manifestPathInput, expectedTerminalId) {
+    await assertNoSymlinkComponents(manifestPathInput);
     const manifest = await readManifest(manifestPathInput);
     if (!manifest)
         return { mode: "isolated", status: "cleaned" };
     const taskDir = dirname(dirname(manifestPathInput));
     assertOwnedManifest(taskDir, manifest);
+    if (expectedTerminalId !== undefined && manifest.terminalId !== undefined && manifest.terminalId !== expectedTerminalId) {
+        throw new Error("The browser manifest belongs to a different terminal; refusing cleanup.");
+    }
     const browserDir = join(resolve(taskDir), "browser");
+    await assertNoSymlinkComponents(taskDir);
+    await assertNoSymlinkComponents(browserDir);
     const actualDir = await realpath(browserDir).catch(() => undefined);
     if (actualDir !== browserDir)
         throw new Error("The task browser directory changed or is linked elsewhere; refusing cleanup.");
     const client = clients.get(manifest.workerExtension);
-    let devtoolsStopped = false;
+    let devtoolsPid;
     if (client) {
-        if (client.process.pid !== undefined)
-            killGroup(client.process.pid);
-        devtoolsStopped = true;
+        devtoolsPid = client.process.pid;
         clients.delete(manifest.workerExtension);
     }
-    else if (manifest.devtoolsPid !== undefined && await processAlive(manifest.devtoolsPid)) {
-        const command = await processCommand(manifest.devtoolsPid);
-        if (command.includes(manifest.profileDir)) {
-            killGroup(manifest.devtoolsPid);
-            devtoolsStopped = true;
-        }
+    else {
+        devtoolsPid = manifest.devtoolsPid;
     }
+    let devtoolsStopped = false;
+    if (devtoolsPid !== undefined && await processAlive(devtoolsPid)) {
+        let owned = client !== undefined;
+        if (!owned) {
+            const tokens = (await processCommand(devtoolsPid)).split(/\s+/).filter(Boolean);
+            owned = tokens.includes(manifest.devtoolsEntry) && tokens.includes(`--userDataDir=${manifest.profileDir}`);
+        }
+        if (!owned || !await stopProcessGroup(devtoolsPid))
+            throw new Error("The recorded DevTools process could not be proven task-owned; refusing cleanup.");
+        devtoolsStopped = true;
+    }
+    const state = await readRelayState(manifest.relayHome, manifest.relayPort);
+    if (manifest.relayPid !== undefined && state.pid !== undefined && manifest.relayPid !== state.pid) {
+        throw new Error("The relay process identity changed; refusing cleanup.");
+    }
+    if (manifest.relayInstanceId !== undefined && state.instanceId !== undefined && manifest.relayInstanceId !== state.instanceId) {
+        throw new Error("The relay instance identity changed; refusing cleanup.");
+    }
+    const relayPid = manifest.relayPid ?? state.pid;
+    const relayInstance = manifest.relayInstanceId ?? state.instanceId;
     let relayStopped = false;
-    if (manifest.relayPid !== undefined && await processAlive(manifest.relayPid)) {
+    if (relayPid !== undefined && await processAlive(relayPid)) {
         let instanceMatches = false;
         try {
             const version = await runJson(process.execPath, ["-e", `fetch("http://127.0.0.1:${manifest.relayPort}/version").then(r=>r.json()).then(v=>process.stdout.write(JSON.stringify(v))).catch(()=>process.stdout.write("{}"))`], process.env, cwd, undefined, 5_000);
-            instanceMatches = version?.instanceId === manifest.relayInstanceId && version?.pid === manifest.relayPid;
+            instanceMatches = relayInstance !== undefined && version?.instanceId === relayInstance && version?.pid === relayPid;
         }
         catch {
             instanceMatches = false;
         }
-        if (instanceMatches && manifest.relayInstanceId !== undefined && (await listenerPids(manifest.relayPort)).includes(manifest.relayPid)) {
-            process.kill(manifest.relayPid, "SIGTERM");
-            relayStopped = true;
+        if (!instanceMatches || !(await listenerPids(manifest.relayPort)).includes(relayPid)) {
+            throw new Error("The recorded relay process could not be proven task-owned; refusing cleanup.");
         }
+        process.kill(relayPid, "SIGTERM");
+        relayStopped = true;
     }
-    if (devtoolsStopped && manifest.devtoolsPid !== undefined)
-        await waitUntilGone(manifest.devtoolsPid);
-    if (relayStopped && manifest.relayPid !== undefined)
-        await waitUntilGone(manifest.relayPid);
+    if (devtoolsStopped && devtoolsPid !== undefined)
+        await waitUntilGone(devtoolsPid);
+    if (relayStopped && relayPid !== undefined)
+        await waitUntilGone(relayPid);
     if (relayStopped) {
         const deadline = Date.now() + 5_000;
-        while (Date.now() < deadline && (await listenerPids(manifest.relayPort)).includes(manifest.relayPid ?? -1))
+        while (Date.now() < deadline && (await listenerPids(manifest.relayPort)).includes(relayPid ?? -1))
             await sleep(100);
     }
     await rm(browserDir, { recursive: true, force: true });

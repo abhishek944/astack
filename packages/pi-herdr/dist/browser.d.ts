@@ -31,6 +31,6 @@ export declare function prepareBrowserMode(input: {
 }): Promise<PreparedBrowser>;
 export declare function recordBrowserTerminal(taskDir: string, terminalId: string): Promise<void>;
 export declare function resumeBrowserDescriptor(taskDir: string): Promise<BrowserDescriptor | undefined>;
-export declare function cleanupBrowserForTask(cwd: string, taskDir: string): Promise<BrowserDescriptor | undefined>;
-export declare function cleanupBrowser(cwd: string, manifestPathInput: string): Promise<BrowserDescriptor>;
+export declare function cleanupBrowserForTask(cwd: string, taskDir: string, expectedTerminalId?: string): Promise<BrowserDescriptor | undefined>;
+export declare function cleanupBrowser(cwd: string, manifestPathInput: string, expectedTerminalId?: string): Promise<BrowserDescriptor>;
 export {};
