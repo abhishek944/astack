@@ -70,8 +70,12 @@ const clients = new Map<string, DevtoolsClient>();
 const WORK_ID = /^W[1-9][0-9]*$/;
 const TASK_ID = /^T[1-9][0-9]*$/;
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
-/** Browse's unpacked extension discovery hint list; 19988 is the shared default relay port and is deliberately excluded. */
-const DISCOVERABLE_PORTS = [19990, 19991, 19992, 19993, 19994, 19995, 19996, 19997];
+/** The shared relay's conventional port; isolated relays must never claim it. */
+const SHARED_BROWSE_PORT = 19988;
+const MIN_TCP_PORT = 1;
+const MAX_TCP_PORT = 65535;
+/** Bounded by the existing Browse pairing wait; not a capacity ceiling. */
+const RELAY_START_TIMEOUT_MS = 15_000;
 const CROCKFORD_CODE = /^[0-9A-HJKMNP-TV-Z]{8}$/;
 /** Stable unpacked Browse extension origin used by the verified relay pairing flow. */
 const BROWSE_UNPACKED_EXTENSION_ID = "afeafocngkodbmaipcngoamamfmekgfo";
@@ -183,16 +187,92 @@ function isolateEnv(home: string, port: number): NodeJS.ProcessEnv {
   };
 }
 
-async function freePort(candidates: number[]): Promise<number> {
-  for (const port of candidates) {
-    const bound = await new Promise<boolean>((resolve) => {
-      const server = createServer();
-      server.once("error", () => resolve(false));
-      server.listen(port, "127.0.0.1", () => server.close(() => resolve(true)));
-    });
-    if (bound) return port;
+interface RelayBinding {
+  pid: number;
+  instanceId: string;
+}
+
+let isolatedProvisioning: Promise<void> = Promise.resolve();
+
+/** Serialize allocation through relay binding so concurrent launches cannot reuse a released probe port. */
+async function withIsolatedProvisioning<T>(work: () => Promise<T>): Promise<T> {
+  const previous = isolatedProvisioning;
+  let release!: () => void;
+  isolatedProvisioning = new Promise<void>((resolve) => { release = resolve; });
+  await previous;
+  try {
+    return await work();
+  } finally {
+    release();
   }
-  throw new Error("No supported Browse discovery port is free on 127.0.0.1. Stop an owned relay or set PI_HERDR_BROWSE_PORT to a supported port; no new browser was provisioned.");
+}
+
+async function reservePort(preferred: number | undefined, signal?: AbortSignal): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    let settled = false;
+    const finish = (error?: Error, port?: number): void => {
+      if (settled) return;
+      settled = true;
+      signal?.removeEventListener("abort", onAbort);
+      if (error) reject(error);
+      else if (port !== undefined) resolve(port);
+      else reject(new Error("The OS did not report a reserved Browse relay port."));
+    };
+    const onAbort = (): void => {
+      if (server.listening) server.close();
+      finish(new Error("Browser provisioning was cancelled."));
+    };
+    server.once("error", (error: Error) => finish(new Error(`Could not reserve a loopback port for the isolated Browse relay: ${error.message}`)));
+    if (signal?.aborted) {
+      onAbort();
+      return;
+    }
+    signal?.addEventListener("abort", onAbort, { once: true });
+    server.listen(preferred ?? 0, "127.0.0.1", () => {
+      const address = server.address();
+      if (!address || typeof address === "string") {
+        server.close();
+        finish(new Error("The OS did not report a reserved Browse relay port."));
+        return;
+      }
+      const port = address.port;
+      server.close((error) => finish(error ? new Error(`Could not release the reserved Browse relay port: ${error.message}`) : undefined, port));
+    });
+  });
+}
+
+async function waitForRelayBinding(relayHome: string, port: number, signal: AbortSignal | undefined, timeout: number): Promise<RelayBinding | undefined> {
+  const statePath = join(relayHome, "relays", String(port), "relay.json");
+  await assertNoSymlinkComponents(statePath);
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(await readFile(statePath, "utf8"));
+    } catch {
+      parsed = undefined;
+    }
+    const state = object(parsed);
+    if (state?.port === port && state.configuredPort === port
+      && typeof state.pid === "number" && Number.isInteger(state.pid) && state.pid > 0
+      && typeof state.instanceId === "string" && state.instanceId.length > 0) {
+      return { pid: state.pid, instanceId: state.instanceId };
+    }
+    await sleep(100, signal);
+  }
+  return undefined;
+}
+
+function configuredPort(): number | undefined {
+  const raw = process.env.PI_HERDR_BROWSE_PORT;
+  if (raw === undefined) return undefined;
+  const text = raw.trim();
+  const invalid = (): Error => new Error(`PI_HERDR_BROWSE_PORT must be a TCP port from ${MIN_TCP_PORT} to ${MAX_TCP_PORT}, excluding ${SHARED_BROWSE_PORT}. Browse does not support port 0 for isolated relays.`);
+  if (!/^\d+$/.test(text)) throw invalid();
+  const port = Number(text);
+  if (!Number.isInteger(port) || port < MIN_TCP_PORT || port > MAX_TCP_PORT || port === SHARED_BROWSE_PORT) throw invalid();
+  return port;
 }
 
 function parsePairingCode(stdout: string): string {
@@ -236,7 +316,9 @@ async function readManifest(path: string): Promise<IsolatedManifest | undefined>
   if (record?.version !== 1 || record.mode !== "isolated"
     || typeof record.serverName !== "string" || typeof record.workId !== "string" || typeof record.taskId !== "string"
     || typeof record.sessionId !== "string" || typeof record.relayHome !== "string"
-    || typeof record.relayPort !== "number" || typeof record.extensionDir !== "string"
+    || typeof record.relayPort !== "number" || !Number.isInteger(record.relayPort)
+    || record.relayPort < MIN_TCP_PORT || record.relayPort > MAX_TCP_PORT
+    || typeof record.extensionDir !== "string"
     || typeof record.profileDir !== "string" || typeof record.workerExtension !== "string"
     || typeof record.devtoolsEntry !== "string" || typeof record.browseBinary !== "string"
     || typeof record.asideBinary !== "string" || (record.status !== "ready" && record.status !== "partial")) {
@@ -387,37 +469,55 @@ async function provisionIsolated(input: { pi: ExtensionAPI; cwd: string; session
   } catch {
     throw new Error("PI_HERDR_BROWSE_EXTENSION_DIR does not contain manifest.json; no browser was provisioned.");
   }
-  const configuredPort = process.env.PI_HERDR_BROWSE_PORT;
-  const candidates = configuredPort === undefined ? DISCOVERABLE_PORTS : [Number(configuredPort)];
-  if (candidates.some((port) => !Number.isInteger(port) || !DISCOVERABLE_PORTS.includes(port))) {
-    throw new Error("PI_HERDR_BROWSE_PORT must be one of Browse's discovery ports: 19990-19997. Port 19988 is reserved for the shared relay.");
-  }
+  const preferredPort = configuredPort();
   const server = serverName(taskId);
   const configuredNames = await configuredServerNames(cwd);
   const registeredNames = pi.getMcpServers().map((entry) => entry.name);
   if ([...configuredNames, ...registeredNames].some((name) => name.replace(/[-_]/g, "_") === server)) {
     throw new Error(`The generated Browse MCP server name ${server} collides with an existing MCP server; no browser was provisioned.`);
   }
-  const port = await freePort(candidates);
   const browserDir = join(taskDir, "browser");
   const relayHome = join(browserDir, "relay-home");
   const profileDir = join(browserDir, "profile");
   const extensionDir = join(browserDir, "extension");
   const workerExtension = join(browserDir, `worker-${taskId.toLowerCase()}.ts`);
-  // Record ownership before the relay is started so early pairing/install failures can be cleaned.
   const manifest: IsolatedManifest = {
     version: 1, sessionId, workId, taskId, mode: "isolated", status: "partial",
-    serverName: server, relayHome, relayPort: port, extensionDir, profileDir, workerExtension,
+    serverName: server, relayHome, relayPort: preferredPort ?? SHARED_BROWSE_PORT, extensionDir, profileDir, workerExtension,
     devtoolsEntry, browseBinary, asideBinary,
   };
   await mkdir(browserDir, { recursive: true });
-  await writeManifest(manifest);
   await cp(extensionSource, extensionDir, { recursive: true, errorOnExist: true });
-  const env = isolateEnv(relayHome, port);
-  const pairingOutput = await runAllowFailure(browseBinary, ["pair", "--wait-seconds", "1"], env, cwd, signal, 15_000).catch(() => {
-    throw new Error("The task-owned Browse relay could not mint a pairing code; no browser was opened.");
+  // Hold one allocation lock until the relay proves it owns the port. A dynamic reservation
+  // can still be taken between closing the probe and the relay bind, so confirm and retry.
+  const { port, env, code, binding } = await withIsolatedProvisioning(async () => {
+    const deadline = Date.now() + RELAY_START_TIMEOUT_MS;
+    for (;;) {
+      if (signal?.aborted) throw new Error("Browser provisioning was cancelled.");
+      const nextPort = await reservePort(preferredPort, signal);
+      manifest.relayPort = nextPort;
+      // Record ownership before the relay is started so early failures can be cleaned.
+      await writeManifest(manifest);
+      const nextEnv = isolateEnv(relayHome, nextPort);
+      const pairingOutput = await runAllowFailure(browseBinary, ["pair", "--wait-seconds", "1"], nextEnv, cwd, signal, RELAY_START_TIMEOUT_MS).catch(() => {
+        throw new Error("The task-owned Browse relay could not mint a pairing code; no browser was opened.");
+      });
+      const nextCode = parsePairingCode(pairingOutput);
+      const relayBinding = await waitForRelayBinding(relayHome, nextPort, signal, Math.max(1000, deadline - Date.now()));
+      if (relayBinding !== undefined) return { port: nextPort, env: nextEnv, code: nextCode, binding: relayBinding };
+      if (preferredPort !== undefined) {
+        throw new Error(`The task-owned Browse relay did not bind requested port ${nextPort}; no worker was launched.`);
+      }
+      const statePath = join(relayHome, "relays", String(nextPort), "relay.json");
+      const stateExists = await access(statePath).then(() => true, () => false);
+      if (stateExists || (await listenerPids(nextPort)).length > 0 || Date.now() >= deadline) {
+        throw new Error(`The reserved Browse port ${nextPort} could not be handed to the task-owned relay; no worker was launched.`);
+      }
+    }
   });
-  const code = parsePairingCode(pairingOutput);
+  manifest.relayPid = binding.pid;
+  manifest.relayInstanceId = binding.instanceId;
+  await writeManifest(manifest);
   await writeFile(join(extensionDir, "relay-pairing.json"), `${JSON.stringify({ code, port }, null, 2)}\n`, { mode: 0o600 });
 
   const client = startDevtools(workerExtension, devtoolsEntry, cwd, [
@@ -436,8 +536,8 @@ async function provisionIsolated(input: { pi: ExtensionAPI; cwd: string; session
   manifest.status = "ready";
   manifest.devtoolsPid = client.process.pid;
   if (manifest.devtoolsPid !== undefined) manifest.devtoolsStart = await processStart(manifest.devtoolsPid);
-  manifest.relayPid = typeof relay?.pid === "number" ? relay.pid : undefined;
-  manifest.relayInstanceId = typeof relay?.instanceId === "string" ? relay.instanceId : undefined;
+  if (typeof relay?.pid === "number" && relay.pid > 0) manifest.relayPid = relay.pid;
+  if (typeof relay?.instanceId === "string" && relay.instanceId.length > 0) manifest.relayInstanceId = relay.instanceId;
   await writeManifest(manifest);
 
   const registration = [
