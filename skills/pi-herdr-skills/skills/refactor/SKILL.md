@@ -1,7 +1,7 @@
 ---
 name: refactor
 description: "Automatically refactor the current repository or project with evidence-backed UI and backend passes: no-argument invocation resolves the cwd, discovers opportunities, starts an ongoing idle loop, reviews and verifies behavior-preserving changes, and honors explicit narrower scope."
-compatibility: "Requires pi-tasks, pi-loop-monitor, the global implement and talk-human skills, codebase-design, agent-review, no-unit-tests and no-arbitrary-limits. UI work also needs the host browser guidance and ui-ux-testing. The invoking owner creates and owns the default automatic idle loop when pi-loop-monitor and host permissions allow."
+compatibility: "Requires pi-tasks, pi-loop-monitor, the global implement, commit and talk-human skills, codebase-design, agent-review, no-unit-tests and no-arbitrary-limits. UI work also needs the host browser guidance and ui-ux-testing. The invoking owner creates and owns the default automatic idle loop when pi-loop-monitor and host permissions allow."
 ---
 
 # Evidence-backed refactoring
@@ -10,7 +10,7 @@ Invoke `/skill:refactor` with no arguments to refactor automatically: resolve th
 
 Follow `talk-human` for replies and `implement` for Work/Todo ownership, artifact paths, authorization, and verification. Follow `no-unit-tests` and `no-arbitrary-limits`. Use `codebase-design` before changing responsibilities, interfaces, or abstractions. Use `agent-review` for the actual diff. For UI work, use the host's selected browser skill, `ui-conventions`, `ui-copy`, and `ui-ux-testing` where they apply.
 
-Invocation authorizes automatic operation on the resolved target: discovery, loop creation, reviewed behavior-preserving implementation, and verification. Do not ask for a repository, component, duration, or stop condition when they are omitted. Explicit arguments that name a narrower target, surface, path, check, finite run, or stop condition override the defaults and must not be broadened. Host permissions and policies still control available tools; report `BLOCKED` with the exact dependency when they prevent the automatic workflow instead of silently downgrading to a one-off pass. Do not commit, push, publish, deploy, install dependencies, change credentials, touch another account, or run paid or destructive actions.
+Invocation authorizes automatic operation on the resolved target: discovery, loop creation, reviewed behavior-preserving implementation, verification, and one local commit per completed and verified round of only that round's owned changes. Do not ask for a repository, component, duration, or stop condition when they are omitted. Explicit arguments that name a narrower target, surface, path, check, finite run, or stop condition override the defaults and must not be broadened. Host permissions and policies still control available tools; report `BLOCKED` with the exact dependency when they prevent the automatic workflow instead of silently downgrading to a one-off pass. Do not push, publish, deploy, install dependencies, change credentials, touch another account, or run paid or destructive actions. Honor any explicit no-commit instruction and the commit skill's safety gates: a round with a non-empty index, another owner's work, or a failed check is reported honestly and is not committed.
 
 ## Ownership
 
@@ -19,6 +19,18 @@ Invocation authorizes automatic operation on the resolved target: discovery, loo
 - Discovery is read-only with respect to product code and runtime data. The dedupe ledger and owner-task evidence are the only writes before an implementation decision.
 - `design-council` or `codebase-design` reviews candidate design; `agent-review` reviews the actual change. A human decision is required for behavior changes and material scope expansion.
 - `implement` owns implementation and functional verification. `ui-ux-testing` owns post-implementation UI disposition when the changed surface is user-visible.
+- `commit` owns local commits. The round owner hands it only the paths changed by that round and the check evidence.
+
+## Per-round local commits
+
+A round is one bounded pass for one candidate. Commit only after step 8 passed: applicable checks ran, the actual diff was reviewed, and the round is verified. Invoke the installed `commit` skill with the exact files owned by that round and the check evidence; never commit inline or include earlier rounds, other owners' work, or pre-existing staged changes. Keep the commit skill's gates intact:
+
+- Skip the commit when the index already has staged entries, when any file or hunk might belong to the user or another task, when an explicit no-commit instruction applies, or when the diff no longer matches the reviewed scope. Never reset, unstage, stash, or work around staged entries.
+- Stage only the owned paths with explicit paths. Do not use broad staging or `--no-verify`; let configured hooks run.
+- Stop before committing when an applicable check or hook fails. Fix only the owned change or report the failure; never mark a failed, unreviewed, or blocked round as committed.
+- A round with no candidate, no owned changes, a pending decision, or a failed check has nothing eligible to commit. Record `commit: skipped` with the exact reason and continue the next round instead of committing other work.
+
+The commit is local only. Pushing, merging, tagging, releasing, and publishing require separate explicit authorization.
 
 ## Mechanical repeat path
 
@@ -31,7 +43,7 @@ Use it only when all of these are true:
 - A repository-owned, already verified harness, scanner, linter, or check identifies the current occurrence and can verify the invariant. Reuse it instead of writing a parallel one-off scan; record the exact command and why it is sufficient. If no such check exists, use the full path.
 - The brief names the precedent ID and records why the current evidence and invariant match it.
 
-In step 5, confirm those facts and record a short pre-edit note instead of a full design review. If any fact is missing or the diff expands, return to the full pre-edit review. Step 8 still requires the applicable checks and independent `agent-review` on the actual diff, using the brief, invariant, precedent, and verification evidence as its contract. Never record `verified` until that review and the checks pass.
+In step 5, confirm those facts and record a short pre-edit note instead of a full design review. If any fact is missing or the diff expands, return to the full pre-edit review. Step 8 still requires the applicable checks and independent `agent-review` on the actual diff, using the brief, invariant, precedent, and verification evidence as its contract. Never record `verified` until that review and the checks pass, and never commit an unverified round.
 
 ## Deduplicated opportunity state
 
@@ -57,9 +69,10 @@ Suggested candidate statuses are `observed`, `proposed`, `approved`, `implemente
 6. **Get a decision when behavior may change.** A refactor is behavior-preserving by default. Externally observable API contracts, data shape or persistence, auth and permissions, navigation, rendered copy or layout, error semantics, security properties, dependency changes, and production or destructive effects are not refactor details. If a candidate would change any of them, stop and obtain an explicit human decision through `pi-decisions` when available or in conversation. Record the decision before implementation. If the decision is withheld, mark the candidate `blocked` and choose another independent candidate.
 7. **Implement the reviewed scope.** Follow `implement`: preserve unrelated and staged changes, edit only owned files, and stop if the diff would expand scope. Keep the behavior invariant explicit. If implementation reveals an unavoidable behavior change, return to the decision gate; do not silently absorb it.
 8. **Verify and review the result.** Rerun the evidence that justified the candidate under comparable conditions, including any reused harness or scanner from step 2: source-level duplication or coupling checks for a source-evidenced structural change, and the affected runtime flow when the candidate concerns behavior, performance, UI, or integration. Run the repository's applicable non-unit checks, such as typecheck, build, lint, and schema validation. Runtime verification is proportionate to risk and availability, but never claim an end-to-end pass that was not run. If a runtime check is unavailable, record it as **NOT RUN** with its exact dependency and report the result as source-level or incomplete. For user-visible UI, complete `implement`'s `ui-ux-testing` handoff. Then require `agent-review` on the actual diff, with the candidate brief, invariant, applicable precedent, and verification evidence as its contract. Resolve every concrete finding or mark the candidate `blocked`; never record `verified` on an unreviewed or failed change.
-9. **Record and hand off.** Update the ledger only after the review and verification outcome is known. Write a compact pass record with candidate ID, status, baseline evidence, changed files, checks and results, evidence paths, pre-edit review or repeat-path note, actual-diff review path, decision reference, ledger outcome, and remaining work. Give the next pass enough state to avoid repeating the same candidate.
+9. **Commit the verified round.** Apply `Per-round local commits`: invoke `commit` with only this round's owned paths and the check evidence, or record `commit: skipped` with the exact gate that stopped it. Do not stage or commit another round's work, another owner's work, or a pre-existing staged change.
+10. **Record and hand off.** Update the ledger only after the review and verification outcome is known. Write a compact pass record with candidate ID, status, baseline evidence, changed files, checks and results, evidence paths, pre-edit review or repeat-path note, actual-diff review path, decision reference, ledger outcome, commit identifier and message or the skip reason, and remaining work. Give the next pass enough state to avoid repeating the same candidate.
 
-A pass that discovers no candidate, finds a valid candidate already under review, or must wait on a decision is not a failure. Report it accurately and keep the owner task and ledger current.
+A pass that discovers no candidate, finds a valid candidate already under review, or must wait on a decision is not a failure. Report it accurately, keep the owner task and ledger current, and do not commit on its behalf.
 
 ## Refactor safety contract
 
@@ -69,6 +82,7 @@ A pass that discovers no candidate, finds a valid candidate already under review
 - Keep authentication, authorization, validation, cancellation, data integrity, and sensitive-input handling intact.
 - Do not add unit tests or run unit-test commands unless the latest explicit user request asks for them.
 - Do not combine an unrelated cleanup with a candidate just because the files are open.
+- Commit only a fully verified round's owned files through `commit`; skip the commit rather than staging unrelated or pre-existing staged work.
 
 ## Agent-paced recurring operation (default)
 
@@ -80,7 +94,7 @@ LoopCreate
   triggerType="idle"
   recurring=true
   readOnly=false
-  prompt="Run one bounded refactor pass for the resolved repository/project and explicit scope using the refactor skill: collect evidence, update the owner task and dedupe ledger, obtain the required review and decisions, implement the reviewed in-scope refactor when authorized, verify it, and call LoopUpdate exactly once for this loop with the appropriate status (continue, paused, or completed) and current state."
+  prompt="Run one bounded refactor pass for the resolved repository/project and explicit scope using the refactor skill: collect evidence, update the owner task and dedupe ledger, obtain the required review and decisions, implement the reviewed in-scope refactor when authorized, verify it, commit only that verified round's owned changes through the commit skill when its gates pass, and call LoopUpdate exactly once for this loop with the appropriate status (continue, paused, or completed) and current state."
 ```
 
 Omit `maxFires` for the default ongoing goal. Use `maxFires` only when the invocation explicitly requests a finite run. With no predefined stop condition, continue while the authorized goal remains and the controller is alive; this does not make the controller permanent. Do not set a cron or fixed `nextInterval` as the default; idle means the next wake is queued when the agent becomes idle. A hard `readOnly` loop cannot run the full workflow because it blocks ledger writes, decisions, and implementation.
@@ -98,4 +112,4 @@ The controller is session-scoped. Recurring loops expire after seven days and ar
 
 Report `BLOCKED` with the exact dependency when the cwd is not in a recognizable repository/project, the target is ambiguous, loop creation or another required prerequisite is unavailable under host permissions, the ledger is malformed, credible discovery evidence is unavailable, review tooling is missing, a behavior-change decision is pending, required implementation permissions are absent, or another owner controls the surface. Record unavailable runtime checks as **NOT RUN** with their dependency rather than claiming a runtime result.
 
-End each pass with a concise outcome, then the candidate ID and status, baseline observation and evidence path, changed files if any, checks/results, pre-edit and actual-diff reviews, verification results, limitations and any **NOT RUN** check with its exact dependency, ledger outcome, and loop state including seven-day expiry. Use the canonical task artifact paths from `implement`; point to the full record instead of pasting logs. Never claim a refactor is complete because a suggestion was written, a review was requested, or a build passed.
+End each pass with a concise outcome, then the candidate ID and status, baseline observation and evidence path, changed files if any, checks/results, pre-edit and actual-diff reviews, verification results, the commit identifier and message or the exact skip reason, limitations and any **NOT RUN** check with its exact dependency, ledger outcome, and loop state including seven-day expiry. Use the canonical task artifact paths from `implement`; point to the full record instead of pasting logs. Never claim a refactor is complete because a suggestion was written, a review was requested, or a build passed.
