@@ -123,6 +123,14 @@ Press Escape/abort to stop. The extension will not restart from a monitor wake o
 
 Auto-continuation is capped at 50 extra runs per fresh accepted main user run, including when `maxContinuations` is omitted. Add a positive integer such as `"maxContinuations": 10` to lower the cap; values above 50 are clamped to 50 with one visible warning. The final requested continuation is labeled final, and the next unfinished boundary warns with the count and hands control back without changing records. A fresh accepted main user run resets the limit; a rejected prompt, extension wake, session-tree change, or steering/follow-up input queued inside a running activity does not. Set `enabled` to `false` and reload to disable the feature. It checks recorded states, not whether every user requirement was captured or genuinely verified.
 
+## Completion and blocker reflections
+
+When a `TodoUpdate` changes a task to `completed`, `blocked` with `dependentOn="user-decision"`, or `blocked` with `dependentOn="another-agent"`, pi-tasks appends one reflection message at the turn boundary and requests one native next model request. This works independently of `autoContinue.enabled` and does not change task records, ask a terminal prompt, start a timer, or poll. It requires the normal tracking tools to be active, so /ask and /btw are unaffected. Repeated updates without a status change never emit a prompt.
+
+A completion reflection asks the agent to recheck the authorized request, finish and verify in-scope work, and avoid unrelated optional work. A `user-decision` reflection first challenges the blocker: if the work can continue safely, return the task to active; if a human choice, approval, or permission is genuinely required, use pi-decisions `SubmitQuestion` and then `WaitForAnswer` once, share the returned URL, and yield for the watcher wake instead of asking the decision again in chat. Do not submit secrets or content not approved for the configured backend. When the decision tools, browser access, or permission are unavailable, keep the honest `blockedReason` with the exact dependency and resume check rather than claiming a submission. An `another-agent` reflection keeps that blocker distinct: retain one continuous monitor, inspect fresh worker output, and resume after verification.
+
+Each `(taskId, transition kind)` pair is reflected at most once per accepted main user run. A fresh main prompt clears the deduplication set; custom continuations, steering input, session-tree changes, shutdown, abort, and pending user messages do not create extra reflection loops. A decision already submitted is not asked again by this flow.
+
 ## Configure Open and Open Session
 
 Both actions share `pi-tasks.openCommand` in global `~/.pi/agent/settings.json` (or your custom agent directory) or a trusted project's `.pi/settings.json`. For example, to use VS Code:

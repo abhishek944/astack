@@ -9,6 +9,7 @@ import { GitStatusCache } from "./git-status.js";
 import { setHerdrTasksPaneVisible } from "./herdr-panel.js";
 import { openRepository, openSession, readOpenCommand } from "./open-repository.js";
 import { readHerdrPanelSettings, readPanelSettings } from "./panel-settings.js";
+import { registerTaskReflection } from "./reflection.js";
 import { TaskState } from "./state.js";
 import { safeSingleLine } from "./text.js";
 import { registerTaskTiming } from "./timing.js";
@@ -47,6 +48,7 @@ export default function tasksExtension(pi: ExtensionAPI): void {
   registerTaskTiming(pi, state);
   registerDelegationBridge(pi, state);
   registerTrackingGuidance(pi);
+  registerTaskReflection(pi);
   registerTaskAutoContinue(pi, state);
   registerWorksCommand(pi, state, git, getOpenCommand, async (requested, ctx) => {
     if (requested === "herdr-on" || requested === "herdr-off") {

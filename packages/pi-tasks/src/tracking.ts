@@ -37,7 +37,9 @@ During and after the attempt:
 - Mark the todo completed, blocked, or cancelled as appropriate. Only use completed/100 after verification. On completion, set finalThoughts to the short actual result, checks performed, and remaining limits. Blocking retains the last percentage; it does not erase completed effort. Reopening a completed task needs a fresh estimate (otherwise it becomes unknown). Update taskInfo only when coordination metadata changes.
 - Percentages are approximate completion, not ETA or proof. Never change task statuses merely because a percentage looks complete.
 - Work is only a collection: never assign it active, blocked, completed, or cancelled status. Track every executable step as a todo; empty works do not trigger continuation. Automatic continuation checks active todos across all works in the current Pi session; blocked, completed, and cancelled tasks do not trigger it. Update workInfo only when shared scope, context, or decisions change.
-- Never create or update works, todos, loops, or monitors during /ask, /btw, or any BTW side thread.`;
+- Never create or update works, todos, loops, or monitors during /ask, /btw, or any BTW side thread.
+
+Pi-tasks automatically appends reflection messages at a turn boundary when a tracked todo is marked completed or blocked. Treat them as part of the same authorized run: sweep in-scope work and verification before handing back, and do not expand completion into unrelated optional work. A genuine human decision goes to the browser workflow (SubmitQuestion, then WaitForAnswer once) rather than a chat question; share the URL and yield for the watcher wake. If those tools are unavailable or headless, say so and keep the exact dependency in blockedReason. An other-agent wait is not a human decision: keep dependentOn="another-agent" and one continuous monitor.`;
 
 export function areTrackingToolsActive(pi: ExtensionAPI): boolean {
   const active = new Set(pi.getActiveTools());

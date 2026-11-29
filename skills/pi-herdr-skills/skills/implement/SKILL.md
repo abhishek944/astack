@@ -39,6 +39,8 @@ Choose the wait by what can actually wake the next useful step. Instructions and
 
 Only a genuine user response, approval or permission uses `blocked` with `dependentOn="user-decision"`. Avoid repeated task updates that only restate waiting; significant state changes and the eventual verified outcome are the updates that matter.
 
+Pi-tasks emits automatic reflection messages at a turn boundary when a tracked todo becomes completed or blocked. Treat them as part of the same authorized run: sweep in-scope work and verification before handing back, and do not expand completion into unrelated optional work. A genuine human decision goes to the browser workflow (`SubmitQuestion`, then `WaitForAnswer` once) rather than a chat question; share the URL and yield for the watcher wake. If those tools are unavailable or headless, say so and keep the exact dependency in `blockedReason`. An other-agent wait is not a human decision: keep `dependentOn="another-agent"` and one continuous monitor.
+
 ## Rules
 
 - Read repository instructions, then the relevant flow or architecture documentation once tracking is established, before making changes. Read every required source completely: when a file, log, delegated result or artifact exceeds one read, continue in bounded chunks until every needed part has been read, and never base a decision or a completion claim on a partial required source.

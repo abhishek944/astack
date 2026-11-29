@@ -8,6 +8,7 @@ import { finalThoughtsFor } from "./thoughts.js";
 import { formatTime, taskTime, workTime } from "./time.js";
 import { renderTaskCall, renderTaskResult, taskResult } from "./tool-result.js";
 import { areTrackingToolsActive } from "./tracking.js";
+import { todoTransition } from "./transition.js";
 const StatusSchema = StringEnum(["active", "blocked", "completed", "cancelled"]);
 const STATUS_GUIDANCE = "New tasks default to active. Use blocked only when the next step must wait for a user decision (a response, approval, or permission) or for another agent's output or review. Supply both blockedReason and dependentOn when creating a blocked task or moving a task to blocked; dependentOn accepts only \"user-decision\" or \"another-agent\". Unrelated blocked edits preserve both; leaving blocked clears both. Retain progress. Return blocked tasks to active when the dependency resolves and work resumes. Do not mark blocked for external services, tool failures, or other obstacles that fit neither category; keep the task active, preserve safety, and report the unavailable dependency truthfully. Works are collections and have no status.";
 const CompletionSchema = Type.Union([Type.Integer({ minimum: 0, maximum: 100 }), Type.Null()], {
@@ -170,7 +171,8 @@ export function registerTaskTools(pi, state) {
             const todo = state.updateTodo(params.taskId, { taskName: params.taskName, taskInfo, finalThoughts: params.finalThoughts, status: params.status, blockedReason: params.blockedReason, dependentOn: params.dependentOn, completionPercent: params.completionPercent, working: params.working });
             const completedTransition = previous?.status !== "completed" && todo.status === "completed";
             const cleanupTerminalId = completedTransition ? delegateLink(todo.taskInfo)?.terminalId : undefined;
-            return Promise.resolve(taskResult(`Updated todo ${todo.taskId}: ${todo.taskName} · ${formatCompletion(taskCompletion(todo))} · ${formatTime(taskTime(todo))}${todo.workingSince === undefined ? "" : " running"} [${todo.status}]`, "todo-update", { taskId: todo.taskId, workId: todo.workId, status: todo.status, completionPercent: taskCompletion(todo), elapsedMs: taskTime(todo), working: todo.workingSince !== undefined, completedTransition, ...(cleanupTerminalId === undefined ? {} : { cleanupTerminalId }) }));
+            const transition = todoTransition(previous?.status, todo);
+            return Promise.resolve(taskResult(`Updated todo ${todo.taskId}: ${todo.taskName} · ${formatCompletion(taskCompletion(todo))} · ${formatTime(taskTime(todo))}${todo.workingSince === undefined ? "" : " running"} [${todo.status}]`, "todo-update", { taskId: todo.taskId, workId: todo.workId, status: todo.status, completionPercent: taskCompletion(todo), elapsedMs: taskTime(todo), working: todo.workingSince !== undefined, completedTransition, ...(transition === undefined ? {} : { transition }), ...(cleanupTerminalId === undefined ? {} : { cleanupTerminalId }) }));
         },
         renderCall: renderTaskCall("TodoUpdate"),
         renderResult: renderTaskResult,

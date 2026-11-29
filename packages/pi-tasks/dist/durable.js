@@ -12,7 +12,7 @@
  * - AgentCreate/Resume/List/Status/Output/Send/Interrupt/Close/Focus need the Herdr CLI
  *   plus Pi nested `executeTool`, which Durable 1.1 `ToolExecutionApi` does not expose.
  * - TaskTimeExport/Import need repository `var/` timing files plus a parent Pi session.
- * - Auto-continuation needs Pi's `agent_before_settle` boundary; the `/works`
+ * - Auto-continuation and TodoUpdate reflection need Pi's `agent_before_settle`/`turn_end` boundaries; the `/works`
  *   command and the TUI panel/overlay are desktop Pi surfaces.
  * - Effort timing (`working` selection, elapsed measurement) needs the Pi agent
  *   lifecycle that pauses timers at loop boundaries; no native equivalent exists, so
@@ -28,6 +28,7 @@ import { DEPENDENCY_GUIDANCE, dependentOnLabel, isTaskDependency, TASK_DEPENDENC
 import { taskOwner } from "./ownership.js";
 import { safeSingleLine } from "./text.js";
 import { finalThoughtsFor } from "./thoughts.js";
+import { todoTransition } from "./transition.js";
 const STATE_KIND = "pi-tasks.state";
 const STATE_VERSION = 1;
 const tasksDoc = defineDoc({
@@ -470,16 +471,21 @@ export function createTasksDurableExtension(settings = {}) {
                     throw new Error("TodoUpdate requires at least one changed field.");
                 }
                 todo.updatedAt = Date.now();
+                const transition = todoTransition(oldStatus, { status, dependentOn: dependency ?? undefined });
                 return {
                     taskId: todo.taskId,
                     workId: todo.workId,
                     status: todo.status,
                     completionPercent: taskCompletion(todo.status, todo.completionPercent),
+                    transition: transition ?? null,
                 };
             }, context);
             return {
                 content: [{ type: "text", text: `Updated todo ${updated.taskId}: [${updated.status}] · ${formatCompletion(updated.completionPercent)}` }],
-                details: { ...updated },
+                details: {
+                    ...updated,
+                    data: updated.transition === null ? null : { transition: updated.transition },
+                },
             };
         },
     });

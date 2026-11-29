@@ -9,6 +9,7 @@ import { finalThoughtsFor } from "./thoughts.js";
 import { formatTime, taskTime, workTime } from "./time.js";
 import { renderTaskCall, renderTaskResult, taskResult } from "./tool-result.js";
 import { areTrackingToolsActive } from "./tracking.js";
+import { todoTransition } from "./transition.js";
 import type { Todo, WorkWithTodos } from "./types.js";
 
 const StatusSchema = StringEnum(["active", "blocked", "completed", "cancelled"] as const);
@@ -178,7 +179,8 @@ export function registerTaskTools(pi: ExtensionAPI, state: TaskState): void {
       const todo = state.updateTodo(params.taskId, { taskName: params.taskName, taskInfo, finalThoughts: params.finalThoughts, status: params.status, blockedReason: params.blockedReason, dependentOn: params.dependentOn, completionPercent: params.completionPercent, working: params.working });
       const completedTransition = previous?.status !== "completed" && todo.status === "completed";
       const cleanupTerminalId = completedTransition ? delegateLink(todo.taskInfo)?.terminalId : undefined;
-      return Promise.resolve(taskResult(`Updated todo ${todo.taskId}: ${todo.taskName} · ${formatCompletion(taskCompletion(todo))} · ${formatTime(taskTime(todo))}${todo.workingSince === undefined ? "" : " running"} [${todo.status}]`, "todo-update", { taskId: todo.taskId, workId: todo.workId, status: todo.status, completionPercent: taskCompletion(todo), elapsedMs: taskTime(todo), working: todo.workingSince !== undefined, completedTransition, ...(cleanupTerminalId === undefined ? {} : { cleanupTerminalId }) }));
+      const transition = todoTransition(previous?.status, todo);
+      return Promise.resolve(taskResult(`Updated todo ${todo.taskId}: ${todo.taskName} · ${formatCompletion(taskCompletion(todo))} · ${formatTime(taskTime(todo))}${todo.workingSince === undefined ? "" : " running"} [${todo.status}]`, "todo-update", { taskId: todo.taskId, workId: todo.workId, status: todo.status, completionPercent: taskCompletion(todo), elapsedMs: taskTime(todo), working: todo.workingSince !== undefined, completedTransition, ...(transition === undefined ? {} : { transition }), ...(cleanupTerminalId === undefined ? {} : { cleanupTerminalId }) }));
     },
     renderCall: renderTaskCall("TodoUpdate"),
     renderResult: renderTaskResult,

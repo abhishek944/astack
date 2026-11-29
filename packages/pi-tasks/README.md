@@ -97,6 +97,8 @@ It defaults off. Auto-continuation requests at most 50 extra runs per fresh acce
 
 Auto-continuation uses Pi's native pre-settlement boundary, after queued work, retries, and compaction. Failed runs do not disarm it: after Pi's native retries finish, unfinished records request another continuation. It does not run with unavailable tracking tools or start work just because a session was restored. It never changes task statuses itself, and cannot independently prove completion. Older hosts retain ordinary tracking without this feature.
 
+Independently of auto-continuation, a `TodoUpdate` that marks a task completed or blocked emits one reflective prompt at Pi's turn boundary. Completion prompts ask the agent to re-sweep authorized in-scope work and verification without expanding into optional work. A `user-decision` blocker must first be challenged; if a human choice is genuinely needed, use pi-decisions `SubmitQuestion` and `WaitForAnswer` in the browser rather than asking again in chat, and keep an honest blocked reason when those tools or browser access are unavailable. An `another-agent` blocker stays distinct with one continuous monitor. Prompts are deduplicated per task and transition kind for each fresh main user run and never change task records themselves.
+
 See [the usage guide](docs/USAGE_GUIDE.md) and [reference](docs/REFERENCE.md).
 
 ## Native Durable entrypoint
