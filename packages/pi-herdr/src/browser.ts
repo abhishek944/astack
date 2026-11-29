@@ -642,8 +642,8 @@ export async function cleanupBrowser(cwd: string, manifestPathInput: string, exp
     if (!owned) {
       const tokens = (await processCommand(devtoolsPid)).split(/\s+/).filter(Boolean);
       const start = await processStart(devtoolsPid);
-      owned = tokens.includes(manifest.devtoolsEntry) && tokens.includes(`--userDataDir=${manifest.profileDir}`)
-        && (manifest.devtoolsStart === undefined || start === manifest.devtoolsStart);
+      owned = manifest.devtoolsStart !== undefined && start === manifest.devtoolsStart
+        && tokens.includes(manifest.devtoolsEntry) && tokens.includes(`--userDataDir=${manifest.profileDir}`);
     }
     if (!owned || !await stopProcessGroup(devtoolsPid)) throw new Error("The recorded DevTools process could not be proven task-owned; refusing cleanup.");
     devtoolsStopped = true;
