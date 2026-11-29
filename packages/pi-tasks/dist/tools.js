@@ -171,7 +171,7 @@ export function registerTaskTools(pi, state) {
             const todo = state.updateTodo(params.taskId, { taskName: params.taskName, taskInfo, finalThoughts: params.finalThoughts, status: params.status, blockedReason: params.blockedReason, dependentOn: params.dependentOn, completionPercent: params.completionPercent, working: params.working });
             const completedTransition = previous?.status !== "completed" && todo.status === "completed";
             const cleanupTerminalId = completedTransition ? delegateLink(todo.taskInfo)?.terminalId : undefined;
-            const transition = todoTransition(previous?.status, todo);
+            const transition = todoTransition(previous, todo);
             return Promise.resolve(taskResult(`Updated todo ${todo.taskId}: ${todo.taskName} · ${formatCompletion(taskCompletion(todo))} · ${formatTime(taskTime(todo))}${todo.workingSince === undefined ? "" : " running"} [${todo.status}]`, "todo-update", { taskId: todo.taskId, workId: todo.workId, status: todo.status, completionPercent: taskCompletion(todo), elapsedMs: taskTime(todo), working: todo.workingSince !== undefined, completedTransition, ...(transition === undefined ? {} : { transition }), ...(cleanupTerminalId === undefined ? {} : { cleanupTerminalId }) }));
         },
         renderCall: renderTaskCall("TodoUpdate"),

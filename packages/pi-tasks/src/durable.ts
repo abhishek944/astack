@@ -452,6 +452,7 @@ export function createTasksDurableExtension(settings: TasksDurableSettings = {})
         const todo = doc.todos.find((entry) => entry.taskId === args.taskId);
         if (!todo) throw new Error(`Todo ${args.taskId} not found in this conversation.`);
         const oldStatus = todo.status;
+        const oldDependency = todo.dependentOn;
         const status = ((args.status ?? oldStatus) as DurableTaskStatus);
         checkCompletion(status, args.completionPercent);
         // Validate the reason transition before mutating anything: entering blocked
@@ -501,7 +502,7 @@ export function createTasksDurableExtension(settings: TasksDurableSettings = {})
           throw new Error("TodoUpdate requires at least one changed field.");
         }
         todo.updatedAt = Date.now();
-        const transition = todoTransition(oldStatus, { status, dependentOn: dependency ?? undefined });
+        const transition = todoTransition({ status: oldStatus, dependentOn: oldDependency ?? undefined }, { status, dependentOn: dependency ?? undefined });
         return {
           taskId: todo.taskId,
           workId: todo.workId,
