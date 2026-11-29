@@ -3,7 +3,7 @@ import { constants } from "node:fs";
 import { access, cp, lstat, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
+import { delimiter, dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -78,15 +78,20 @@ async function isExecutable(path) {
     }
 }
 async function resolveDevtoolsEntry() {
-    try {
-        return await resolveExecutable("PI_HERDR_DEVTOOLS_MCP_BIN", "chrome-devtools-mcp");
+    const configured = process.env.PI_HERDR_DEVTOOLS_MCP_BIN;
+    if (configured) {
+        const candidate = resolve(configured);
+        if (!await isExecutable(candidate))
+            throw new Error("PI_HERDR_DEVTOOLS_MCP_BIN does not name an executable file.");
+        return candidate;
     }
-    catch {
-        const bundled = join(PACKAGE_ROOT, "node_modules", ".bin", "chrome-devtools-mcp");
-        if (await isExecutable(bundled))
-            return bundled;
-        throw new Error("Chrome DevTools MCP is not discoverable. Reinstall pi-herdr dependencies (npm install in the package), or set PI_HERDR_DEVTOOLS_MCP_BIN to its executable.");
-    }
+    const fromPath = await resolveExecutable("PI_HERDR_DEVTOOLS_MCP_BIN", "chrome-devtools-mcp").catch(() => undefined);
+    if (fromPath)
+        return fromPath;
+    const bundled = join(PACKAGE_ROOT, "node_modules", ".bin", "chrome-devtools-mcp");
+    if (await isExecutable(bundled))
+        return bundled;
+    throw new Error("Chrome DevTools MCP is not discoverable. Reinstall pi-herdr dependencies (npm install in the package), or set PI_HERDR_DEVTOOLS_MCP_BIN to its executable.");
 }
 async function resolveExecutable(envName, fallback) {
     const configured = process.env[envName];
@@ -97,7 +102,7 @@ async function resolveExecutable(envName, fallback) {
         return candidate;
     }
     const directories = [
-        ...(process.env.PATH ?? "").split(sep),
+        ...(process.env.PATH ?? "").split(delimiter).filter(Boolean),
         join(homedir(), ".local", "bin"),
         "/usr/local/bin",
         "/opt/homebrew/bin",
@@ -235,8 +240,8 @@ function rpc(client, method, params) {
 function devtoolsCommand(client, name, args) {
     return rpc(client, "tools/call", { name, arguments: args });
 }
-function startDevtools(key, entry, cwd, args, signal) {
-    const child = spawn(entry, args, { cwd, detached: true, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+function startDevtools(key, entry, cwd, args, env, signal) {
+    const child = spawn(entry, args, { cwd, env, detached: true, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
     const client = { process: child, nextId: 0, pending: new Map() };
     child.stderr.resume();
     child.on("exit", () => {
@@ -363,7 +368,7 @@ async function provisionIsolated(input) {
         "--headless", `--executablePath=${asideBinary}`, `--userDataDir=${profileDir}`,
         "--no-usage-statistics", "--no-performance-crux", "--categoryExtensions",
         "--ignore-default-chrome-arg=--disable-extensions", "--allow-unrestricted-paths",
-    ], signal);
+    ], { ...process.env, CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS: "1" }, signal);
     clients.set(workerExtension, client);
     await rpc(client, "initialize", { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "pi-herdr-isolated", version: "1" } });
     client.process.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`);

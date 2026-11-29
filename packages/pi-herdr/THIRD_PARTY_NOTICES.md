@@ -17,6 +17,7 @@ The Agent lifecycle implementation and supporting CLI/rendering code were extrac
 - Covered files: `assets/browser-extension/`.
 - Upstream: [anomalyco/browse](https://github.com/anomalyco/browse), package `browse` 0.1.5, unpacked extension 0.1.6.311.
 - License: MIT; see [required license text](third_party/licenses/browse-MIT.txt).
+- Provenance recorded for the verified build: Browse source at `anomalyco/browse` commit `3ddf45df42c473e70ba8072b525cd0722c2b8529` (package 0.1.5), unpacked extension 0.1.6.311; bundled `manifest.json` SHA-256 `f23deab72b3ce7befae02e3655e3ad2ec88a66090c7980c28044eda8b4ef6649`.
 - The bundled build is the unpacked development extension used in the verified isolated Aside flow. AgentCreate copies it into each task-owned browser directory and writes a fresh one-time pairing file there; no personal profile or global MCP configuration is involved.
 
 ## Chrome DevTools MCP
