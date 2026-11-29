@@ -1,5 +1,6 @@
 import { dirname, isAbsolute } from "node:path";
 import { Type } from "typebox";
+import { cleanupBrowserForTask, prepareBrowserMode, recordBrowserTerminal, resumeBrowserDescriptor } from "./browser.js";
 import { delegationAPI, requireMainWork } from "./delegation.js";
 import { focusTerminal } from "./focus.js";
 import { app, cliText, hc, nameWorkerTab, object, TERMINAL_ID, terminalTab } from "./herdr.js";
@@ -7,6 +8,10 @@ import { ensureCoreSubscription, inspectOwnedWorker } from "./startup.js";
 import { deriveTaskDir, validateTaskDir } from "./task-dir.js";
 import { renderTaskCall, renderTaskResult, taskResult } from "./tool-result.js";
 const TerminalId = Type.String({ pattern: TERMINAL_ID.source, description: "Actual Core terminal address returned by hc, such as t7 or machine/t7. Not an app pane ID or name." });
+const Browser = Type.Union([
+    Type.Object({ mode: Type.Literal("isolated") }, { additionalProperties: false }),
+    Type.Object({ mode: Type.Literal("running") }, { additionalProperties: false }),
+], { description: "Browse access for the new worker. Omitted means isolated: a task-owned headless Aside profile and separate Browse relay are provisioned. running reuses the already connected Browse MCP with selection by agent instructions; it creates no profile and never falls back." });
 const Target = Type.Object({ terminalId: TerminalId }, { additionalProperties: false });
 const output = { outputSchema: Type.Object({}, { additionalProperties: true }) };
 const nested = { reachesTools: () => ["MonitorCreate", "MonitorList", "MonitorStop"] };
@@ -51,14 +56,15 @@ function workerAssignment(input) {
 export function registerAgentTools(pi) {
     pi.registerTool({
         name: "AgentCreate", label: "AgentCreate",
-        description: "Start interactive Pi through hc, verify native Pi readiness, and register MonitorCreate. Core-only by default: no Herdr app, space, tab or adoption label is needed. Derives and creates the canonical delegated-task directory from the host session and real Work/Task IDs: root callers omit parentTaskDir; delegated callers pass the exact parentTaskDir from their assignment. Requires a real Core parent (HC_TERMINAL_ID) and its liveness. Set present:true to also adopt the worker into its own dedicated visible task-named Herdr app tab; that app precheck fails before any worker is launched. Returns taskDir/reportPath, terminalId/monitorId, tabId only when presented, and a prepared assignment with timing-export instructions; links the delegate badge and blocks the parent task. Sends NO assignment: confirm MonitorList shows the Core subscription ready, then AgentSend. onSignal reports worker changes; onDone means the monitor ended, not task completion. A post-launch failure returns status partial with the same handles and an AgentResume next step; it never relaunches automatically. No legacy TUI fallback, registry or recovery manager.",
-        promptGuidelines: ["Prefer these agent tools over CLI for supported operations; use hc for missing process capabilities and herdr-app only for requested presentation or focus. Do not use the legacy herdr TUI CLI or require HERDR_ENV.", "Choose explicit provider/model/thinking/Fast through model-routing-policy. Create only authorized agents, never in /ask or /btw. Workers are Core-only unless the user or the active harness asks for app-presented workers; then pass present:true and preserve that task-named tab.", "Do not read PI_SESSION_ID or pre-create directories for AgentCreate; it derives and creates the delegated task directory. Pass parentTaskDir only from a delegated assignment.", "If AgentCreate returns status partial, keep the returned handles and call AgentResume once the same worker is idle. Do not launch another worker. Confirm MonitorList shows the Core subscription ready before AgentSend and read actual output/files before completing tasks."],
+        description: "Start interactive Pi through hc, verify native Pi readiness, and register MonitorCreate. Every worker receives Browse MCP: browser:{mode:'isolated'} is the default and provisions a task-owned headless Aside profile plus a separate Browse relay; browser:{mode:'running'} reuses the user's already connected Browse MCP with selection by agent instructions and creates no profile. DevTools MCP is internal provisioning only. Core-only by default: no Herdr app, space, tab or adoption label is needed. Derives and creates the canonical delegated-task directory from the host session and real Work/Task IDs: root callers omit parentTaskDir; delegated callers pass the exact parentTaskDir from their assignment. Requires a real Core parent (HC_TERMINAL_ID) and its liveness. Set present:true to also adopt the worker into its own dedicated visible task-named Herdr app tab; that app precheck fails before any worker is launched. Returns taskDir/reportPath, terminalId/monitorId, tabId only when presented, browser descriptor, and a prepared assignment with timing-export instructions; links the delegate badge and blocks the parent task. Sends NO assignment: confirm MonitorList shows the Core subscription ready, then AgentSend. onSignal reports worker changes; onDone means the monitor ended, not task completion. A post-launch failure returns status partial with the same handles and an AgentResume next step; it never relaunches automatically. No legacy TUI fallback, registry or recovery manager.",
+        promptGuidelines: ["Prefer these agent tools over CLI for supported operations; use hc for missing process capabilities and herdr-app only for requested presentation or focus. Do not use the legacy herdr TUI CLI or require HERDR_ENV.", "Choose explicit provider/model/thinking/Fast through model-routing-policy. Create only authorized agents, never in /ask or /btw. Workers are Core-only unless the user or the active harness asks for app-presented workers; then pass present:true and preserve that task-named tab.", "Do not read PI_SESSION_ID or pre-create directories for AgentCreate; it derives and creates the delegated task directory. Pass parentTaskDir only from a delegated assignment.", "Use only browser:{mode:'isolated'} or browser:{mode:'running'}; omit browser for isolated. There is no off mode and no browserId/tabId input. Running mode never silently falls back; ambiguity or missing permission is for the worker to resolve by asking.", "If AgentCreate returns status partial, keep the returned handles and call AgentResume once the same worker is idle. Do not launch another worker. Confirm MonitorList shows the Core subscription ready before AgentSend and read actual output/files before completing tasks."],
         parameters: Type.Object({
             workId: Type.String({ pattern: "^W[1-9][0-9]*$" }), taskId: Type.String({ pattern: "^T[1-9][0-9]*$" }),
             parentTaskDir: Type.Optional(Type.String({ minLength: 1, description: "Exact parentTaskDir from your assignment when you are a delegated worker; AgentCreate appends this host's sessionId/workId/taskId below it. Omit in a root session to use repository var/<sessionId>/<workId>/<taskId>. Do not read the session ID or create the directory yourself." })),
             assignment: Type.String({ minLength: 1, maxLength: 32_000 }), provider: Type.String({ minLength: 1 }), model: Type.String({ minLength: 1 }),
             thinking: Type.String({ minLength: 1, description: "Explicit thinking level supported by the chosen model." }),
             fast: Type.Optional(Type.Boolean({ description: "Forward --fast only when requested and supported." })),
+            browser: Type.Optional(Browser),
             present: Type.Optional(Type.Boolean({ description: "Adopt the new Core terminal into its own dedicated visible Herdr app tab named with taskId. Default false: Core-only, with no herdr-app call. Requires a running app that already shows the parent terminal in a space; that check happens before any worker is launched." })),
             onSignal: Type.String({ minLength: 1, maxLength: 10_000, description: "Instructions waking the parent on worker state changes. The monitor stays subscribed for follow-ups." }),
             onDone: Type.Optional(Type.String({ minLength: 1, maxLength: 10_000, description: "Instructions if the monitor process ends, not when the worker finishes. Omit for MonitorCreate's default recovery instruction." })),
@@ -73,8 +79,9 @@ export function registerAgentTools(pi) {
             const { reportPath } = await tasks.prepare(ctx, { workId: params.workId, taskId: params.taskId, taskDir });
             const resolvedTaskDir = dirname(reportPath);
             const handles = { reportPath, taskDir: resolvedTaskDir };
-            const assignment = workerAssignment({ sessionId, workId: params.workId, taskId: params.taskId, taskDir: resolvedTaskDir, reportPath, assignment: params.assignment });
             let phase = "parent";
+            let browserDescriptor;
+            let assignment = workerAssignment({ sessionId, workId: params.workId, taskId: params.taskId, taskDir: resolvedTaskDir, reportPath, assignment: params.assignment });
             try {
                 const parentId = process.env.HC_TERMINAL_ID;
                 if (!parentId || !TERMINAL_ID.test(parentId))
@@ -87,6 +94,9 @@ export function registerAgentTools(pi) {
                 const parentTab = params.present === true ? terminalTab(await app(["ls"], ctx.cwd, signal), parentId) : undefined;
                 if (params.present === true && !parentTab)
                     throw new Error("Present was requested, but the parent Core terminal is not shown in a Herdr app space. Open the parent in the app, or omit present for a Core-only worker.");
+                const browser = await prepareBrowserMode({ pi, cwd: ctx.cwd, sessionId, workId: params.workId, taskId: params.taskId, taskDir: resolvedTaskDir, mode: params.browser?.mode, signal });
+                browserDescriptor = browser.descriptor;
+                assignment = workerAssignment({ sessionId, workId: params.workId, taskId: params.taskId, taskDir: resolvedTaskDir, reportPath, assignment: `${browser.assignmentNote}\n\n${params.assignment}` });
                 const piEntry = process.argv[1];
                 if (!piEntry || !isAbsolute(piEntry))
                     throw new Error("Cannot resolve this Pi host's absolute CLI entry point for Core startup.");
@@ -95,15 +105,17 @@ export function registerAgentTools(pi) {
                 // A space label without a tab label asks the app to adopt this Core terminal into a NEW tab.
                 if (parentTab)
                     args.push("--label", `herdr.space=${parentTab.spaceId}`);
-                args.push("--label", `pi.task=${params.taskId}`, "--label", `pi.session=${sessionId}`, "--", process.execPath, piEntry, "--provider", params.provider, "--model", params.model, "--thinking", params.thinking);
+                args.push("--label", `pi.task=${params.taskId}`, "--label", `pi.session=${sessionId}`, "--label", `pi.work=${params.workId}`, "--label", `pi.taskdir=${resolvedTaskDir}`, "--", process.execPath, piEntry, "--provider", params.provider, "--model", params.model, "--thinking", params.thinking);
                 if (params.fast)
                     args.push("--fast");
+                args.push(...browser.workerArgs);
                 phase = "launch";
                 const created = await hc(args, ctx.cwd, signal, 45_000);
                 const terminalId = created.address;
                 if (typeof terminalId !== "string" || !TERMINAL_ID.test(terminalId))
                     throw new Error("hc returned no valid terminal address.");
                 handles.terminalId = terminalId;
+                await recordBrowserTerminal(resolvedTaskDir, terminalId);
                 // Event-driven and bounded, not a sleep/poll loop. No assignment is sent to a booting Pi.
                 phase = "readiness";
                 await hc(["wait", terminalId, "--timeout", "30"], ctx.cwd, signal, 35_000);
@@ -126,14 +138,26 @@ export function registerAgentTools(pi) {
                 handles.monitorId = watched.monitorId;
                 phase = "link";
                 tasks.attach(ctx, { workId: params.workId, taskId: params.taskId, terminalId, monitorId: watched.monitorId, reportPath });
-                return result("AgentCreate", { status: "ready", ...handles, presented: parentTab !== undefined, presentRequested: params.present === true,
+                return result("AgentCreate", { status: "ready", ...handles, browser: browserDescriptor, presented: parentTab !== undefined, presentRequested: params.present === true,
                     presentation: params.present === true ? "verified" : "not-requested", monitorReady: true, assignment, assignmentSent: false,
                     next: "AgentSend this assignment to the returned terminalId and keep its monitor for follow-ups. Read actual output/files and call TaskTimeImport for this task before closing its agent; verify completion separately." });
             }
             catch (error) {
                 const message = error instanceof Error ? error.message : String(error);
                 if (handles.terminalId === undefined) {
-                    throw new Error(`${message}. No worker terminal was created; handles so far: ${JSON.stringify(handles)}. No automatic retry or cleanup was performed.`);
+                    let browserCleanup = "absent";
+                    if ((params.browser?.mode ?? "isolated") === "isolated") {
+                        try {
+                            browserCleanup = (await cleanupBrowserForTask(ctx.cwd, resolvedTaskDir)) === undefined ? "absent" : "cleaned";
+                        }
+                        catch {
+                            browserCleanup = "unverified";
+                        }
+                    }
+                    const cleanupNote = browserCleanup === "cleaned" ? "Owned browser resources were cleaned."
+                        : browserCleanup === "absent" ? "No owned browser resources were left running."
+                            : "Owned browser cleanup could not be verified; inspect the task's browser directory.";
+                    throw new Error(`${message}. No worker terminal was created; handles so far: ${JSON.stringify(handles)}. ${cleanupNote} No automatic retry was performed.`);
                 }
                 const presentRequested = params.present === true;
                 const presentationVerified = handles.tabId !== undefined;
@@ -145,9 +169,10 @@ export function registerAgentTools(pi) {
                 ];
                 return result("AgentCreate", {
                     status: "partial", phase, ...handles,
+                    browser: browserDescriptor ?? { mode: (params.browser?.mode ?? "isolated"), status: "partial" },
                     completed: ["taskDir", "reportPath", "terminal", ...(handles.tabId === undefined ? [] : ["presentation"]), ...(handles.monitorId === undefined ? [] : ["monitor"])],
                     missing, presented: presentationVerified, presentRequested, presentation, monitorReady: false, taskLinked: false, error: message, assignment, assignmentSent: false,
-                    next: `Call AgentResume with workId, taskId, terminalId, taskDir, reportPath and onSignal${presentRequested ? ", present: true" : ""} once the same worker is idle. Do not launch another worker or send work before the required visible tab is verified.`,
+                    next: `Call AgentResume with workId, taskId, terminalId, taskDir, reportPath and onSignal${presentRequested ? ", present: true" : ""} once the same worker is idle. Do not launch another worker or send work before the required visible tab is verified. Reuse the reported browser resources; AgentClose cleans owned ones.`,
                 });
             }
         },
@@ -181,13 +206,14 @@ export function registerAgentTools(pi) {
                 throw new Error("AgentResume requires a real HC_TERMINAL_ID from Core.");
             const worker = await inspectOwnedWorker({ cwd: ctx.cwd, parentId, sessionId, taskId: params.taskId, terminalId: params.terminalId, signal });
             const handles = { taskDir, reportPath: timing.reportPath, terminalId: params.terminalId };
+            const browser = await resumeBrowserDescriptor(taskDir);
             // Retain a present:true requirement even when the caller only has the partial handles:
             // AgentCreate writes herdr.space on a presented launch, so the label is the recovery source.
             const presentRequested = params.present === true || worker.presentationSpaceId !== undefined;
             if (!worker.ready) {
                 const live = worker.state === "live";
                 return result("AgentResume", {
-                    status: "not_ready", ...handles, presentRequested, presentation: presentRequested ? "required" : "not-requested",
+                    status: "not_ready", ...handles, ...(browser === undefined ? {} : { browser }), presentRequested, presentation: presentRequested ? "required" : "not-requested",
                     timing: timing.timing, workerSessionId: timing.workerSessionId,
                     state: worker.state, piStatus: worker.statusState, monitorReady: false, taskLinked: false,
                     completed: ["taskDir", "reportPath", "terminal"],
@@ -212,7 +238,7 @@ export function registerAgentTools(pi) {
                 phase = "link";
                 tasks.attach(ctx, { workId: params.workId, taskId: params.taskId, terminalId: params.terminalId, monitorId: subscription.monitorId, reportPath: timing.reportPath });
                 return result("AgentResume", {
-                    status: "ready", ...handles, resumed: true, presentRequested, presentation: presentRequested ? "verified" : "not-requested",
+                    status: "ready", ...handles, resumed: true, ...(browser === undefined ? {} : { browser }), presentRequested, presentation: presentRequested ? "verified" : "not-requested",
                     subscription, timing: timing.timing, workerSessionId: timing.workerSessionId,
                     monitorReady: true, taskLinked: true,
                     completed: ["taskDir", "reportPath", "terminal", ...(handles.tabId === undefined ? [] : ["presentation"]), "monitor", "taskLink"], missing: [],
@@ -224,7 +250,7 @@ export function registerAgentTools(pi) {
                 const detail = error instanceof Error ? error.message : String(error);
                 const message = phase === "presentation" ? `Presentation could not be verified for the required visible worker: ${detail}` : detail;
                 return result("AgentResume", {
-                    status: "partial", phase, ...handles, presentRequested, presentation: presentRequested ? (presentationVerified ? "verified" : "required") : "not-requested",
+                    status: "partial", phase, ...handles, ...(browser === undefined ? {} : { browser }), presentRequested, presentation: presentRequested ? (presentationVerified ? "verified" : "required") : "not-requested",
                     timing: timing.timing, workerSessionId: timing.workerSessionId,
                     monitorReady: handles.monitorId !== undefined, taskLinked: false,
                     completed: ["taskDir", "reportPath", "terminal", ...(presentationVerified ? ["presentation"] : []), ...(handles.monitorId === undefined ? [] : ["monitor"])],
@@ -269,19 +295,61 @@ export function registerAgentTools(pi) {
         renderCall: renderTaskCall("AgentInterrupt"), renderResult: renderTaskResult,
     });
     pi.registerTool({
-        name: "AgentClose", label: "AgentClose", description: "Stop the supplied monitor when present, end the owned Core terminal if live, then remove its finished record. A partial worker with no monitor can be closed without a monitorId. If the worker was presented in the Herdr app, the app removes its ended pane/tab. Only use IDs for resources you created and no longer need. No ownership registry, automatic recovery or task completion.",
+        name: "AgentClose", label: "AgentClose", description: "Stop the supplied monitor when present, clean any task-owned isolated browser resources, end the owned Core terminal if live, then remove its finished record. A partial worker with no monitor can be closed without a monitorId. If the worker was presented in the Herdr app, the app removes its ended pane/tab. Only use IDs for resources you created and no longer need. Running-mode browsers and the user's existing relay are never touched. No automatic recovery or task completion.",
         parameters: Type.Object({ terminalId: TerminalId, monitorId: Type.Optional(Type.String({ minLength: 1, description: "The monitor returned by AgentCreate/AgentResume; omit for a partial worker whose subscription was never created." })) }, { additionalProperties: false }), ...output, ...nested, ...mutation,
         async execute(_id, params, signal, _update, ctx) {
             requireMainWork(pi);
             const tasks = delegationAPI(pi);
-            if (params.monitorId !== undefined)
-                await monitor(ctx, "MonitorStop", { monitorId: params.monitorId }, signal);
+            const parentId = process.env.HC_TERMINAL_ID;
+            if (!parentId || !TERMINAL_ID.test(parentId))
+                throw new Error("AgentClose requires a real HC_TERMINAL_ID from Core.");
             const terminal = await hc(["get", params.terminalId], ctx.cwd, signal);
+            if (terminal.parent !== parentId)
+                throw new Error("Refusing to close: the terminal is not a child of this host terminal.");
+            const labels = object(terminal.labels);
+            const sessionId = ctx.sessionManager.getSessionId();
+            if (labels?.["pi.session"] !== sessionId)
+                throw new Error("Refusing to close: the terminal session label does not match this host session.");
+            const workId = labels?.["pi.work"];
+            const taskId = labels?.["pi.task"];
+            const taskDirLabel = labels?.["pi.taskdir"];
+            const hasOwnershipLabels = workId !== undefined || taskId !== undefined || taskDirLabel !== undefined;
+            if (hasOwnershipLabels && (typeof workId !== "string" || !/^W[1-9][0-9]*$/.test(workId)
+                || typeof taskId !== "string" || !/^T[1-9][0-9]*$/.test(taskId)
+                || typeof taskDirLabel !== "string")) {
+                throw new Error("Refusing to close: the terminal ownership labels are incomplete or invalid.");
+            }
+            if (params.monitorId !== undefined) {
+                const listed = object(await monitor(ctx, "MonitorList", {}, signal));
+                const monitors = Array.isArray(listed?.monitors) ? listed.monitors : [];
+                let owned = false;
+                for (const raw of monitors) {
+                    const entry = object(raw);
+                    if (entry?.id === params.monitorId && entry.hcTerminalId === params.terminalId) {
+                        owned = true;
+                        break;
+                    }
+                }
+                if (!owned)
+                    throw new Error("Refusing to close: the supplied monitor is not owned by this terminal.");
+                await monitor(ctx, "MonitorStop", { monitorId: params.monitorId }, signal);
+            }
             if (terminal.state === "live")
                 await hc(["kill", params.terminalId], ctx.cwd, signal);
             const closed = await hc(["rm", params.terminalId], ctx.cwd, signal);
             tasks.detach(ctx, { terminalId: params.terminalId });
-            return result("AgentClose", { ...closed, terminalId: params.terminalId, monitorId: params.monitorId });
+            let browser;
+            let browserCleanupError;
+            if (hasOwnershipLabels && typeof workId === "string" && typeof taskId === "string" && typeof taskDirLabel === "string") {
+                const taskDir = validateTaskDir({ cwd: ctx.cwd, sessionId, workId, taskId, taskDir: taskDirLabel });
+                try {
+                    browser = await cleanupBrowserForTask(ctx.cwd, taskDir);
+                }
+                catch (error) {
+                    browserCleanupError = error instanceof Error ? error.message : String(error);
+                }
+            }
+            return result("AgentClose", { ...closed, terminalId: params.terminalId, monitorId: params.monitorId, ...(browser === undefined ? {} : { browser }), ...(browserCleanupError === undefined ? {} : { browserCleanupError }) });
         },
         renderCall: renderTaskCall("AgentClose"), renderResult: renderTaskResult,
     });

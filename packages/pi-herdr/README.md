@@ -13,20 +13,20 @@ pi install git:github.com/abhishek944/pi-herdr
 
 Replace the legacy pi-tasks source rather than loading both sources. Preserve unrelated package settings. Reload (`/reload`) or restart Pi after changing packages. If an Agent name is already registered, pi-herdr reports migration instructions and blocks Agent calls instead of overriding tools. A missing or incompatible bridge fails before AgentCreate launches a worker.
 
-Requirements: a modern Pi host supporting nested tool calls, active Work/Todo tools, Herdr Core (`hc`), and updated pi-loop-monitor tools that support `hcTerminalId`, wait for the Core subscription-ready receipt, and expose structured `MonitorList` summaries. The Herdr app (`herdr-app`) is optional: only an explicitly presented worker (`present: true`) and `AgentFocus` use it, and the default Core-only lifecycle never calls it. Host Pi modules are peers, not bundled runtime copies. Local development requires those peers available in the dependency tree.
+Requirements: a modern Pi host supporting nested tool calls, active Work/Todo tools, Herdr Core (`hc`), and updated pi-loop-monitor tools that support `hcTerminalId`, wait for the Core subscription-ready receipt, and expose structured `MonitorList` summaries. Every new worker receives Browse MCP. Isolated mode additionally needs the `browse` CLI, `chrome-devtools-mcp`, the Aside browser executable, and an unpacked Browse extension build; no package installs them automatically. The verified combination was Browse 0.1.5, Chrome DevTools MCP 1.14.0, and unpacked extension 0.1.6.311 on macOS; other versions and browsers are untested. Set `PI_HERDR_BROWSE_BIN`, `PI_HERDR_DEVTOOLS_MCP_BIN`, `PI_HERDR_ASIDE_BIN`, and `PI_HERDR_BROWSE_EXTENSION_DIR` when those prerequisites are not discoverable on PATH or at the default macOS Aside location. `PI_HERDR_BROWSE_PORT` may pin one of Browse's discovery ports (19988 or 19990-19997); otherwise the first free fallback port is used. Running mode needs no extra setup, but it requires an already connected Browse MCP in the worker's Pi configuration. The Herdr app (`herdr-app`) is optional: only an explicitly presented worker (`present: true`) and `AgentFocus` use it, and the default Core-only lifecycle never calls it. Host Pi modules are peers, not bundled runtime copies. Local development requires those peers available in the dependency tree.
 
 ## Tools
 
 | Tool | Purpose |
 | --- | --- |
-| `AgentCreate` | Derive and create the canonical delegated-task directory, launch interactive Pi through hc, verify native readiness, register monitoring, link/block its task, and return handles plus an unsent assignment. Returns `status: "ready"` or, after launch, `status: "partial"` with the same handles and an `AgentResume` next step; partial state retains `presentRequested`/`presentation` and marks an unfinished required tab in `missing`. Core-only by default; `present: true` adds a verified dedicated visible Task-ID-named app tab. |
-| `AgentResume` | Finish startup for the same worker returned by a partial AgentCreate. Validates the timing descriptor and task directory, proves Core ownership through the parent and `pi.task`/`pi.session` labels, requires idle Pi, verifies/finishes a required `present: true` dedicated task-named tab, reuses one ready Core subscription or replaces a non-ready one, and attaches timing/linkage. Never relaunches, dispatches a required visible worker as hidden, duplicates monitoring, bypasses prompts or fabricates timing. |
+| `AgentCreate` | Derive and create the canonical delegated-task directory, provision Browse access, launch interactive Pi through hc, verify native readiness, register monitoring, link/block its task, and return handles plus an unsent assignment. `browser: { mode: "isolated" }` is the default; `browser: { mode: "running" }` reuses the already connected Browse MCP. Returns `status: "ready"` or, after launch, `status: "partial"` with the same handles and an `AgentResume` next step; partial state retains `presentRequested`/`presentation` and marks an unfinished required tab in `missing`. Core-only by default; `present: true` adds a verified dedicated visible Task-ID-named app tab. |
+| `AgentResume` | Finish startup for the same worker returned by a partial AgentCreate. Validates the timing descriptor and task directory, proves Core ownership through the parent and `pi.task`/`pi.session` labels, requires idle Pi, verifies/finishes a required `present: true` dedicated task-named tab, reuses the recorded browser resources and one ready Core subscription or replaces a non-ready one, and attaches timing/linkage. Never relaunches, provisions a second browser, dispatches a required visible worker as hidden, duplicates monitoring, bypasses prompts or fabricates timing. |
 | `AgentList` | List Core terminals, including unrelated terminals. |
 | `AgentStatus` | Inspect one returned Core terminal address. |
 | `AgentOutput` | Read its screen/history (existing default 50 lines, maximum 200). |
 | `AgentSend` | Send a prompt without force or waiting. |
 | `AgentInterrupt` | Send Escape without closing the terminal. |
-| `AgentClose` | Stop its monitor when supplied, kill the owned live terminal, remove its record and clear matching task links. A partial worker whose monitor was never created can be closed with only `terminalId`. |
+| `AgentClose` | Stop its monitor when supplied, clean any task-owned isolated browser resources, kill the owned live terminal, remove its record and clear matching task links. A partial worker whose monitor was never created can be closed with only `terminalId`. Running-mode browsers and the user's relay are never changed. |
 | `AgentFocus` | Show an existing Core agent through the Herdr app. A terminal that owns a pane, or another machine's terminal, gets normal `agent.focus`; a pane-less sub-agent opens its own `terminal.peek` screen overlay over the current tab without navigating to its parent. This assumes `hc` and the running app target the same Core; it does not perform Pet Town's `verified_world` cross-Core anchor. Reports `focused: false` with a reason when no app is available or the agent cannot be shown. |
 
 For an existing `owner: delegate` task, `AgentCreate` derives and creates the canonical task directory. Root sessions omit `parentTaskDir`; a delegated worker passes the exact `parentTaskDir` from its assignment:
@@ -36,6 +36,7 @@ AgentCreate({
   workId: "W1", taskId: "T2",
   // parentTaskDir: "<exact parentTaskDir from your assignment>", // delegated workers only
   // present: true, // optional: adopt the worker into its own visible task-named app tab
+  // browser: { mode: "running" }, // optional; omit or use { mode: "isolated" } for a task-owned browser
   assignment: "Review the approved change without editing files.",
   provider: "<selected-provider>", model: "<selected-model>", thinking: "high",
   onSignal: "Inspect the actual worker output and import its measured timing."
@@ -43,6 +44,15 @@ AgentCreate({
 ```
 
 A root caller gets `var/<host-sessionId>/<workId>/<taskId>/`. A delegated caller gets `<parentTaskDir>/<host-sessionId>/<workId>/<taskId>/`. Do not shell-read the session ID or pre-create either directory; the tool returns the resolved `taskDir` after creating it. Direct `hc` CLI launches still prepare their canonical directories manually.
+
+### Browser access
+
+Every worker receives Browse MCP through codemode. The input is only `browser?: { mode: "isolated" | "running" }`; there is no off mode and no `browserId` or `tabId` input.
+
+- Omitted or `{ mode: "isolated" }`: AgentCreate verifies the prerequisites before launching, creates a task-owned headless Aside profile, unpacked extension, relay home, relay port, and generated Pi extension under `<taskDir>/browser/`, then registers a task-specific Browse MCP server (`isolated_agent_<taskId>`) for the worker and excludes configured Browse tools from that worker. Chrome DevTools MCP is an internal provisioning client and is not exposed to the worker. The prepared assignment names the Browse server. Isolated provisioning fails closed when a prerequisite is missing; it never installs a package or changes global MCP configuration.
+- `{ mode: "running" }`: AgentCreate checks that a Browse MCP configured for new Pi sessions is already connected and gives the worker instructions to choose exactly one browser through Browse itself. If none or several plausibly apply, or if a personal profile would be used without explicit live permission, the worker asks and stops. No browser, profile, relay, or pairing code is created, and there is no silent fallback to isolated mode.
+
+The isolated resource manifest records mode, server name, owned paths, port, relay instance and process ids, and terminal ownership. It never stores pairing codes, relay tokens, cookies, or credential values. `AgentResume` reuses the recorded resources; `AgentClose` stops only the owned DevTools client and relay, then removes only `<taskDir>/browser/`. The user's relay, browser, profile and tabs are never stopped or changed.
 
 Creation returns `status: "ready"`, `taskDir`, `terminalId`, `monitorId`, `reportPath`, `presented`, `assignment`, and `assignmentSent: false`; `tabId` is included only when `present: true` adopted and verified a real app tab. MonitorCreate waits for the Core subscription-ready receipt before creation succeeds. Confirm MonitorList shows that readiness, then AgentSend the assignment. Keep that monitor for follow-ups. Signals, idle state and process exit are not proof of task completion: read output/files, verify results, import timing and only then close owned resources.
 
