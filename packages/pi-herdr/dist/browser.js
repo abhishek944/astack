@@ -173,6 +173,7 @@ async function readManifest(path) {
         extensionDir: record.extensionDir, profileDir: record.profileDir,
         workerExtension: record.workerExtension,
         ...(typeof record.devtoolsPid === "number" ? { devtoolsPid: record.devtoolsPid } : {}),
+        ...(typeof record.devtoolsStart === "string" ? { devtoolsStart: record.devtoolsStart } : {}),
         devtoolsEntry: record.devtoolsEntry, browseBinary: record.browseBinary, asideBinary: record.asideBinary,
     };
 }
@@ -354,6 +355,8 @@ async function provisionIsolated(input) {
     const relay = object(status.relay);
     manifest.status = "ready";
     manifest.devtoolsPid = client.process.pid;
+    if (manifest.devtoolsPid !== undefined)
+        manifest.devtoolsStart = await processStart(manifest.devtoolsPid);
     manifest.relayPid = typeof relay?.pid === "number" ? relay.pid : undefined;
     manifest.relayInstanceId = typeof relay?.instanceId === "string" ? relay.instanceId : undefined;
     await writeManifest(manifest);
@@ -461,6 +464,15 @@ async function processCommand(pid) {
         return "";
     }
 }
+async function processStart(pid) {
+    try {
+        const value = (await run("ps", ["-p", String(pid), "-o", "lstart="], process.env, process.cwd(), undefined, 5_000)).trim();
+        return value || undefined;
+    }
+    catch {
+        return undefined;
+    }
+}
 async function processAlive(pid) {
     try {
         process.kill(pid, 0);
@@ -507,8 +519,10 @@ async function stopProcessGroup(pid) {
     }
 }
 async function readRelayState(relayHome, port) {
+    const statePath = join(relayHome, "relays", String(port), "relay.json");
+    await assertNoSymlinkComponents(statePath);
     try {
-        const value = object(JSON.parse(await readFile(join(relayHome, "relays", String(port), "relay.json"), "utf8")));
+        const value = object(JSON.parse(await readFile(statePath, "utf8")));
         return {
             ...(typeof value?.pid === "number" ? { pid: value.pid } : {}),
             ...(typeof value?.instanceId === "string" ? { instanceId: value.instanceId } : {}),
@@ -525,8 +539,8 @@ export async function cleanupBrowserForTask(cwd, taskDir, expectedTerminalId) {
     if (!manifest)
         return undefined;
     assertOwnedManifest(taskDir, manifest);
-    if (expectedTerminalId !== undefined && manifest.terminalId !== undefined && manifest.terminalId !== expectedTerminalId) {
-        throw new Error("The browser manifest belongs to a different terminal; refusing cleanup.");
+    if (expectedTerminalId !== undefined && manifest.terminalId !== expectedTerminalId) {
+        throw new Error("The browser manifest is not bound to the expected terminal; refusing cleanup.");
     }
     return cleanupBrowser(cwd, path, expectedTerminalId);
 }
@@ -551,8 +565,8 @@ export async function cleanupBrowser(cwd, manifestPathInput, expectedTerminalId)
         return { mode: "isolated", status: "cleaned" };
     const taskDir = dirname(dirname(manifestPathInput));
     assertOwnedManifest(taskDir, manifest);
-    if (expectedTerminalId !== undefined && manifest.terminalId !== undefined && manifest.terminalId !== expectedTerminalId) {
-        throw new Error("The browser manifest belongs to a different terminal; refusing cleanup.");
+    if (expectedTerminalId !== undefined && manifest.terminalId !== expectedTerminalId) {
+        throw new Error("The browser manifest is not bound to the expected terminal; refusing cleanup.");
     }
     const browserDir = join(resolve(taskDir), "browser");
     await assertNoSymlinkComponents(taskDir);
@@ -574,7 +588,9 @@ export async function cleanupBrowser(cwd, manifestPathInput, expectedTerminalId)
         let owned = client !== undefined;
         if (!owned) {
             const tokens = (await processCommand(devtoolsPid)).split(/\s+/).filter(Boolean);
-            owned = tokens.includes(manifest.devtoolsEntry) && tokens.includes(`--userDataDir=${manifest.profileDir}`);
+            const start = await processStart(devtoolsPid);
+            owned = tokens.includes(manifest.devtoolsEntry) && tokens.includes(`--userDataDir=${manifest.profileDir}`)
+                && (manifest.devtoolsStart === undefined || start === manifest.devtoolsStart);
         }
         if (!owned || !await stopProcessGroup(devtoolsPid))
             throw new Error("The recorded DevTools process could not be proven task-owned; refusing cleanup.");
@@ -609,10 +625,19 @@ export async function cleanupBrowser(cwd, manifestPathInput, expectedTerminalId)
         await waitUntilGone(devtoolsPid);
     if (relayStopped && relayPid !== undefined)
         await waitUntilGone(relayPid);
+    if (devtoolsStopped && devtoolsPid !== undefined && await processAlive(devtoolsPid)) {
+        throw new Error("The owned DevTools process did not stop; refusing to report cleanup.");
+    }
+    if (relayStopped && relayPid !== undefined && await processAlive(relayPid)) {
+        throw new Error("The owned relay process did not stop; refusing to report cleanup.");
+    }
     if (relayStopped) {
         const deadline = Date.now() + 5_000;
         while (Date.now() < deadline && (await listenerPids(manifest.relayPort)).includes(relayPid ?? -1))
             await sleep(100);
+        if ((await listenerPids(manifest.relayPort)).includes(relayPid ?? -1)) {
+            throw new Error("The owned relay listener did not stop; refusing to report cleanup.");
+        }
     }
     await rm(browserDir, { recursive: true, force: true });
     if (await realpath(browserDir).catch(() => undefined) === browserDir) {
