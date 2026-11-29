@@ -91,6 +91,12 @@ export type ImageRouteSelection = { provider: string; model: string };
 export type ImageGenSettings = {
   /** Namespace schema version. Missing/version 1 are legacy; version 2 is current. */
   version?: 1 | 2;
+  /**
+   * Master switch for image generation. Omitted or `true` preserves normal behavior;
+   * `false` disables generation, comparison and sprites across every entrypoint.
+   * Image search remains independent.
+   */
+  enabled?: boolean;
   /** Preferred default route; takes precedence over the two legacy keys in its layer. */
   default?: ImageRouteSelection;
   /** Ordered alternatives used only after a safely classified failure. */

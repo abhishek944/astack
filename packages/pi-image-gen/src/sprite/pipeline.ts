@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { capabilitiesForApi, genericCapabilitiesForApi } from '../capabilities.js';
-import { normalizeImageGenSettings, resolveModel } from '../config.js';
+import { assertImageGenerationEnabled, normalizeImageGenSettings, resolveModel } from '../config.js';
 import { cancelledError, describeWriteError, ImageGenError } from '../errors.js';
 import { generateImage, type GenerateImageOptions } from '../generate.js';
 import type { GenerateImageParams, ImageModelCapabilities } from '../types.js';
@@ -33,6 +33,7 @@ export async function runSpritePipeline(params: SpriteGenerateParams, options: S
   const startedAt = Date.now();
   // Sprite plans are tied to one model's geometry/alpha contract; never fan out.
   options = { ...options, settings: { ...normalizeImageGenSettings(options.settings), fallback: [] } };
+  assertImageGenerationEnabled(options.settings);
   options.onProgress?.('planning');
   const spriteSettings = normalizeSpriteSettings(options.settings.spriteGeneration);
   const plan = planSprite(params, spriteSettings);

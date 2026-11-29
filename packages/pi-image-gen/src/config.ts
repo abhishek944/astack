@@ -128,6 +128,9 @@ export function loadImageGenSettings(cwd: string, projectTrusted = false): Image
 /** Resolve the new default pair once; downstream routing keeps its legacy contract. */
 export function normalizeImageGenSettings(settings: ImageGenSettings): ImageGenSettings {
   validateImageConfigVersion(settings.version);
+  if (settings.enabled !== undefined && typeof settings.enabled !== 'boolean') {
+    throw new ImageGenError('pi-image-gen.enabled must be a boolean.', 'invalid image enabled setting');
+  }
   const { default: selected, ...effective } = settings;
   if (selected === undefined) return effective;
   const route = parseImageRoute(selected, 'default');
@@ -140,6 +143,24 @@ function parseImageRoute(value: unknown, location: string): ImageRouteSelection 
     throw new ImageGenError(`pi-image-gen.${location} must contain non-empty provider and model strings.`, 'invalid image route settings');
   }
   return { provider: value.provider.trim(), model: value.model.trim() };
+}
+
+/**
+ * Single native decision for every generation entrypoint. Validates the setting
+ * at the boundary and keeps the absent/true default unchanged.
+ */
+export function isImageGenerationEnabled(settings: ImageGenSettings): boolean {
+  return normalizeImageGenSettings(settings).enabled !== false;
+}
+
+/** Fail closed before route selection, credential lookup or provider dispatch. */
+export function assertImageGenerationEnabled(settings: ImageGenSettings): void {
+  if (!isImageGenerationEnabled(settings)) {
+    throw new ImageGenError(
+      'Image generation is disabled. Set pi-image-gen.enabled to true, then run /image-gen reload.',
+      'image generation disabled',
+    );
+  }
 }
 
 /** Validate every configured pair before any route in the selected list is called. */
@@ -193,12 +214,12 @@ function loadRawImageGenSettings(cwd: string, projectTrusted: boolean): ImageGen
       strictProjectSettings: true,
     });
     return malformedProjectNamespace(cwd)
-      ? { ...loaded, spriteGeneration: { ...loaded.spriteGeneration, enabled: false } }
+      ? { ...loaded, enabled: false, spriteGeneration: { ...loaded.spriteGeneration, enabled: false } }
       : loaded;
   } catch {
     // Preserve established image settings fallback, but never let a malformed
-    // trusted project file expose a globally enabled optional sprite tool.
-    return { ...fallback, spriteGeneration: { ...fallback.spriteGeneration, enabled: false } };
+    // trusted project file expose globally enabled optional image tools.
+    return { ...fallback, enabled: false, spriteGeneration: { ...fallback.spriteGeneration, enabled: false } };
   }
 }
 

@@ -9,11 +9,12 @@ Use `sprite_generate` for an ordered animation made from one coherent generated 
 
 ## Availability
 
-Call `sprite_generate` only when it is active. If it is unavailable, tell the user to set:
+Call `sprite_generate` only when it is active. If it is unavailable, first check the master switch `pi-image-gen.enabled`; generation is disabled entirely when it is `false`. Otherwise tell the user to set:
 
 ```json
 {
   "pi-image-gen": {
+    "enabled": true,
     "spriteGeneration": { "enabled": true }
   }
 }

@@ -125,6 +125,7 @@ That's it. From the agent: `image_generate({ prompt: "a cyberpunk cat" })`.
 {
   "pi-image-gen": {
     "version": 2,
+    "enabled": true,
     "default": { "provider": "gemini-api", "model": "nano-banana" },
     "fallback": [
       { "provider": "openai-api", "model": "gpt-image-2" }
@@ -175,6 +176,7 @@ That's it. From the agent: `image_generate({ prompt: "a cyberpunk cat" })`.
 | Field             | Purpose                                                                                  |
 | ----------------- | ---------------------------------------------------------------------------------------- |
 | `version` | Namespace schema version. Current: `2`; missing/`1` are legacy-compatible. Unsupported versions are refused. |
+| `enabled` | Master switch for generation, comparison and sprites. Omitted/`true` keeps current behavior; `false` disables all generation entrypoints. Must be a boolean. |
 | `default` | Preferred `{ provider, model }` pair. Provider is an authentication-specific route such as `openai-api`, `codex-subscription`, `gemini-api`, `meta-api`, `meta-subscription`, or a custom-provider id. |
 | `fallback` | Ordered provider/model pairs for safely classified default-generation failures. Omitted/empty disables fallback. |
 | `compare` | Provider/model pairs used only by explicit comparison requests. The default is not implicitly included. |
@@ -188,6 +190,18 @@ That's it. From the agent: `image_generate({ prompt: "a cyberpunk cat" })`.
 | `spriteGeneration` | Optional sprite-sheet processing settings. Disabled by default; see below. Invalid values fail closed to safe defaults. |
 
 Unconfigured generated output defaults to the repository-relative `var/pi-image-gen/` tree (`images`, `sprites`, `search`) so future artifacts stay inside the project's `var/` instead of `.pi/`. This applies only when neither settings nor a per-call `outputDir` supplies a destination: explicit values are honored exactly, including absolute paths outside the repository. Existing files under `.pi/images` are left in place and are not migrated automatically. Add `var/` to a project's ignore rules if it does not already ignore it.
+
+### Disabling generation
+
+Set `pi-image-gen.enabled` to `false` to disable every generation path in this package:
+
+```json
+{ "pi-image-gen": { "enabled": false } }
+```
+
+Run `/image-gen reload` after editing settings (restart a standalone MCP server). In Pi, `image_generate`, `image_compare` and `sprite_generate` are removed from active tools; in the MCP server and native Durable extension those generation tools are omitted from the catalog. Direct library calls to `generateImage()`, `compareImages()` and `runSpritePipeline()` throw a body-free `ImageGenError` before route selection, credential lookup or provider calls, rather than returning a fake success. `/image-gen list` and `/image-gen doctor` report the disabled state without inspecting credentials. An invalid non-boolean value is rejected at the settings boundary.
+
+This switch does not affect `image_search`, `image_search_compare`, the `/image-search` command, or the independent `pi-image-search` settings. Sprite generation still needs its own `spriteGeneration.enabled: true` and can never bypass the master switch.
 
 In global and agent settings, `apiKey`, `baseUrl`, and `headers` values support `$VAR` and `${VAR}` environment interpolation. Fallbacks require the braced form (for example, `${FOO:-default}`); `$FOO:-default` is not supported. Project settings keep all of these placeholders literal.
 
@@ -988,7 +1002,7 @@ The comparison tool accepts `prompt`, optional `image` references, `filename` an
 - `/image-gen set provider <provider>` — update the default provider, preserving its current model and synchronizing the new/legacy settings shapes. If the existing model is incompatible, the command warns so you can set the model next.
 - `/image-gen set model <model>` — persist the model after validating it against the selected provider.
 - `/image-gen use <provider> <model>` — validate and persist both atomically. This is the recommended switch command.
-- `/image-gen reload` — re-read settings from disk and re-register the tool so its schema (e.g. whether `quality` is exposed) tracks the newly selected model.
+- `/image-gen reload` — re-read settings from disk and re-register the tool so its schema (e.g. whether `quality` is exposed) tracks the newly selected model. The notice reports both the master generation switch and the optional sprite switch.
 - `/image-gen generate <prompt>` — generate an image directly from the command line using the active model. Reports the saved file path(s) as a plain-text notification (the command uses `ctx.ui.notify`, which shows a status line, not rendered Markdown — so unlike the tool result it does not emit an inline `![](…)` image). Use the `image_generate` tool from the agent when you want the image rendered inline.
 
 - `/image-gen compare <prompt>` — explicitly generate with every configured comparison pair and report labeled per-route results. Use `image_compare` from the agent for native previews.
@@ -1001,11 +1015,11 @@ The three settings commands update `<cwd>/.pi/settings.json` only for a trusted 
 
 This package ships an `image-gen` skill (`skills/image-gen/SKILL.md`) that Pi loads on demand. It carries the prompting playbook the one-line tool guidance can't hold: when to use raster generation vs repo-native SVG/CSS, generate-vs-edit intent, `n`-is-variants-not-assets, multi-image role labeling, edit invariants, text-in-image handling, and the labeled prompt schema. The tool works without it; the skill makes the model use the tool well.
 
-The optional `sprite-gen` skill (`skills/sprite-gen/SKILL.md`) explains one-action sheet prompting, reference roles, grid/alpha constraints, validation limits, disabled-state guidance, and explicit retry behavior. The skill may remain discoverable while the tool is disabled; runtime activation is controlled by `spriteGeneration.enabled`.
+The optional `sprite-gen` skill (`skills/sprite-gen/SKILL.md`) explains one-action sheet prompting, reference roles, grid/alpha constraints, validation limits, disabled-state guidance, and explicit retry behavior. The skill may remain discoverable while the tool is disabled; runtime activation is controlled by the master `enabled` switch and `spriteGeneration.enabled`.
 
 ## Use from other agents (MCP)
 
-The package includes an independent stdio MCP server. It exposes `image_generate`, `image_compare`, `image_search`, and `image_search_compare`, plus `sprite_generate` when `spriteGeneration.enabled` is true. Tool names and settings stay package-owned; there is no gateway and no hosted HTTP endpoint. Provider credentials, routes, and model selection come from this package's normal configuration.
+The package includes an independent stdio MCP server. It exposes `image_generate`, `image_compare`, `image_search`, and `image_search_compare`, plus `sprite_generate` when `spriteGeneration.enabled` is true. With `pi-image-gen.enabled: false`, the three generation tools are omitted from the catalog while both search tools remain available. Tool names and settings stay package-owned; there is no gateway and no hosted HTTP endpoint. Provider credentials, routes, and model selection come from this package's normal configuration.
 
 Add it as one MCP server, separate from any classifier or web server:
 

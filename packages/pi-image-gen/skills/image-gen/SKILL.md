@@ -7,6 +7,10 @@ description: "Generate or edit images with the image_generate tool: photos, illu
 
 This skill guides `image_generate` and explicit `image_compare` requests from `@abhishek944/pi-image-gen`. The primary pair is configured by `pi-image-gen.default: { provider, model }` (legacy `defaultProvider`/`defaultModel` also work). Neither tool accepts arbitrary model/provider arguments. Run `/image-gen list` to see the default, configured fallback/comparison pairs and available authentication routes; use `/image-gen use <provider> <model>` to update the default and refresh the schema. Current config schema is `version: 2` inside `pi-image-gen` (not the package version). Legacy settings remain readable. For an explicit migration request, preview with `/image-gen migrate --dry-run`, then apply `/image-gen migrate`; `--scope global|agent|project|all` selects files. Migration preserves raw scopes/placeholders, backs up changed files, removes obsolete default keys and refuses ambiguous or unsupported configurations. Do not run migration merely to generate an image or downgrade a future config version.
 
+## Disabled state
+
+If `pi-image-gen.enabled` is `false`, generation tools are inactive or omitted and direct library calls fail with `ImageGenError` before any provider or credential use. Do not retry or emulate generation; ask the user to set `enabled: true` (or omit it) and run `/image-gen reload`. `image_search` remains independently available.
+
 ## When to use
 
 - A brand-new bitmap image: concept art, product shot, cover, website hero, texture, sprite.

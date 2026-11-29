@@ -20,6 +20,7 @@ import {
   canonicalProviderRouteId,
   configuredImageRoutes,
   IMAGE_CONFIG_VERSION,
+  isImageGenerationEnabled,
   normalizeImageGenSettings,
   isReservedProviderRouteId,
   listProviderRoutes,
@@ -66,6 +67,7 @@ export { formatSpriteToolResult } from './sprite/format.js';
 export type { SpriteGenerateParams, SpriteGenerateResult, SpriteGenerationSettings, SpriteValidationIssue } from './sprite/types.js';
 
 const SPRITE_TOOL = 'sprite_generate';
+const GENERATION_TOOLS: readonly string[] = ['image_generate', 'image_compare', SPRITE_TOOL];
 
 /**
  * Quality levels advertised for providers whose `quality` vocabulary we have
@@ -252,24 +254,30 @@ export default function piImageGenExtension(pi: ExtensionAPI): void {
     });
   };
 
-  const syncSpriteToolActivation = (): void => {
-    const enabled = normalizeSpriteSettings(settings.spriteGeneration).enabled;
-    const active = pi.getActiveTools().filter((name) => name !== SPRITE_TOOL);
-    if (enabled) active.push(SPRITE_TOOL);
+  const syncToolActivation = (): void => {
+    const generationEnabled = isImageGenerationEnabled(settings);
+    const spriteEnabled = generationEnabled && normalizeSpriteSettings(settings.spriteGeneration).enabled;
+    const active = pi.getActiveTools().filter((name) => !GENERATION_TOOLS.includes(name));
+    if (generationEnabled) active.push('image_generate', 'image_compare');
+    if (spriteEnabled) active.push(SPRITE_TOOL);
     pi.setActiveTools([...new Set(active)]);
   };
 
   const publishSettings = async (nextSettings: ImageGenSettings): Promise<boolean> => {
     const revision = ++discoveryRevision;
     let nextDiscovered: Partial<ImageModelCapabilities> | undefined;
-    const model = trimmedSetting(nextSettings.defaultModel);
-    if (model) {
-      const resolved = resolveModel(model, nextSettings);
-      if (!('error' in resolved)) {
-        nextDiscovered = await discoverOpenRouterCapabilities(
-          resolved,
-          nextSettings.openRouterDiscovery !== false,
-        );
+    // A disabled namespace never resolves routes or inspects credentials, even
+    // for best-effort OpenRouter capability discovery.
+    if (isImageGenerationEnabled(nextSettings)) {
+      const model = trimmedSetting(nextSettings.defaultModel);
+      if (model) {
+        const resolved = resolveModel(model, nextSettings);
+        if (!('error' in resolved)) {
+          nextDiscovered = await discoverOpenRouterCapabilities(
+            resolved,
+            nextSettings.openRouterDiscovery !== false,
+          );
+        }
       }
     }
     if (revision !== discoveryRevision) return false;
@@ -280,7 +288,7 @@ export default function piImageGenExtension(pi: ExtensionAPI): void {
     registerImageTool();
     registerCompareTool();
     registerSpriteTool();
-    syncSpriteToolActivation();
+    syncToolActivation();
     return true;
   };
 
@@ -333,7 +341,19 @@ export default function piImageGenExtension(pi: ExtensionAPI): void {
       if (tokens[0] === 'reload') {
         await publishSettings(loadImageGenSettings(ctx.cwd, isProjectTrusted(ctx)));
         const sprite = normalizeSpriteSettings(settings.spriteGeneration);
-        ctx.ui.notify(`pi-image-gen settings reloaded. Sprite generation is ${sprite.enabled ? 'enabled' : 'disabled'}.`, 'info');
+        ctx.ui.notify([
+          `pi-image-gen settings reloaded. Image generation is ${isImageGenerationEnabled(settings) ? 'enabled' : 'disabled'}.`,
+          `Sprite generation is ${sprite.enabled ? 'enabled' : 'disabled'}.`,
+        ].join(' '), 'info');
+        return;
+      }
+      // Listing and the bare command keep their read-only disabled report below;
+      // every other action must fail before touching routes or credentials.
+      if (!isImageGenerationEnabled(settings) && tokens.length > 0 && tokens[0] !== 'list') {
+        ctx.ui.notify(
+          'Image generation is disabled. Set pi-image-gen.enabled to true, then run /image-gen reload. Image search remains available.',
+          'error',
+        );
         return;
       }
       if (tokens[0] === 'generate' || tokens[0] === 'compare') {
@@ -513,6 +533,16 @@ export default function piImageGenExtension(pi: ExtensionAPI): void {
         return;
       }
 
+      if (!isImageGenerationEnabled(settings)) {
+        ctx.ui.notify([
+          'Image generation: disabled (pi-image-gen.enabled=false).',
+          'Image search remains available and uses independent pi-image-search settings.',
+          `Config schema: ${settings.version ?? 'legacy/unversioned'} (current: ${IMAGE_CONFIG_VERSION})`,
+          'Set pi-image-gen.enabled to true, then run /image-gen reload.',
+        ].join('\n'), 'info');
+        return;
+      }
+
       const registry = ctx.modelRegistry as unknown as ImageModelRegistry;
       const loginStatus = discoverLoginRoutes(registry, settings);
       const routes = listProviderRoutes(settings).map((route) => ({
@@ -529,6 +559,7 @@ export default function piImageGenExtension(pi: ExtensionAPI): void {
       const defaultProblem = resolvedDefault && 'error' in resolvedDefault ? resolvedDefault.error : undefined;
       const sprite = normalizeSpriteSettings(settings.spriteGeneration);
       const lines = [
+        'Image generation: enabled',
         `Output directory: ${typeof settings.outputDir === 'string' && settings.outputDir.trim() ? settings.outputDir : DEFAULT_IMAGE_OUTPUT_DIR}`,
         `Sprite generation: ${sprite.enabled ? `enabled (${sprite.defaultRows}x${sprite.defaultColumns}, ${sprite.defaultFormat.toUpperCase()}, ${sprite.frameDurationMs} ms, ${sprite.strictValidation ? 'strict QC' : 'advisory QC'})` : 'disabled'}`,
         ...(sprite.enabled ? [`Sprite output directory: ${sprite.outputDir}`] : []),
@@ -569,8 +600,16 @@ export default function piImageGenExtension(pi: ExtensionAPI): void {
 
 export function imageGenCompletions(prefix: string, settings: ImageGenSettings): Array<{ value: string; label: string }> | null {
   try { settings = normalizeImageGenSettings(settings); } catch { return null; }
-  const commands = ['list', 'doctor', 'setup', 'reload', 'generate', 'compare', 'migrate', 'migrate --dry-run', 'migrate --scope all', 'migrate --scope global', 'migrate --scope agent', 'migrate --scope project', 'set provider', 'set model', 'use'];
+  const generationEnabled = isImageGenerationEnabled(settings);
+  const commands = generationEnabled
+    ? ['list', 'doctor', 'setup', 'reload', 'generate', 'compare', 'migrate', 'migrate --dry-run', 'migrate --scope all', 'migrate --scope global', 'migrate --scope agent', 'migrate --scope project', 'set provider', 'set model', 'use']
+    : ['list', 'reload', 'migrate', 'migrate --dry-run', 'migrate --scope all', 'migrate --scope global', 'migrate --scope agent', 'migrate --scope project'];
   const raw = prefix.trimStart();
+  if (!generationEnabled) {
+    const safe = [...new Set(commands)].filter((value) => value.startsWith(raw)).slice(0, 50)
+      .map((value) => ({ value, label: value }));
+    return safe.length > 0 ? safe : null;
+  }
   const routes = listProviderRoutes(settings);
   const candidates = [...commands];
   for (const route of routes) {
@@ -597,6 +636,9 @@ export async function diagnoseImageGen(
   const lines = ['pi-image-gen doctor'];
   try { settings = normalizeImageGenSettings(settings); }
   catch (error) { return [...lines, `ERROR: ${errorMessageForUser(error)}`]; }
+  if (!isImageGenerationEnabled(settings)) {
+    return [...lines, 'Image generation is disabled (pi-image-gen.enabled=false). No provider routes were inspected.'];
+  }
   lines.push(`OK: config schema ${settings.version ?? 'legacy/unversioned'} is supported (current: ${IMAGE_CONFIG_VERSION}).`);
   for (const kind of ['fallback', 'compare'] as const) {
     try { lines.push(`OK: ${configuredImageRoutes(settings, kind).length} configured ${kind} route(s) are valid.`); }

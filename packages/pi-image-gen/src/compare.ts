@@ -1,4 +1,4 @@
-import { configuredImageRoutes, normalizeImageGenSettings } from './config.js';
+import { assertImageGenerationEnabled, configuredImageRoutes, normalizeImageGenSettings } from './config.js';
 import { errorMessageForUser, ImageGenError } from './errors.js';
 import { generateImage, type GenerateImageOptions } from './generate.js';
 import type { CompareImageParams, ImageCompareResult } from './types.js';
@@ -9,6 +9,7 @@ export async function compareImages(
   options: GenerateImageOptions,
 ): Promise<ImageCompareResult> {
   const settings = normalizeImageGenSettings(options.settings);
+  assertImageGenerationEnabled(settings);
   const routes = configuredImageRoutes(settings, 'compare');
   if (!routes.length) {
     throw new ImageGenError('Configure pi-image-gen.compare with at least one provider/model pair before comparing images.', 'image comparison routes missing');

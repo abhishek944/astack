@@ -2,7 +2,7 @@ import { defineExtension, defineTool } from '@earendil-works/pi-durable';
 import type { Extension, ToolRegistration } from '@earendil-works/pi-durable';
 import { Type } from 'typebox';
 import { capabilitiesForApi, genericCapabilitiesForApi, MAX_GIF_FRAMES, MIN_GIF_FRAMES, MIN_GIF_FRAME_DURATION_MS } from './capabilities.js';
-import { normalizeImageGenSettings, resolveModel } from './config.js';
+import { isImageGenerationEnabled, normalizeImageGenSettings, resolveModel } from './config.js';
 import { errorMessageForUser, ImageGenError, type RetainedPartialFailure } from './errors.js';
 import type { ImageToolCapabilities } from './extension.js';
 import { formatAccounting } from './format-accounting.js';
@@ -257,6 +257,7 @@ export function createImageExtension(
   const frozenSettings = freezeSettings(normalizeImageGenSettings(settings));
   const frozenSearchSettings = freezeSettings(normalizeImageSearchSettings(options.searchSettings ?? {}));
   const { cwd: configuredCwd } = options;
+  const generationEnabled = isImageGenerationEnabled(frozenSettings);
 
   const generateTool = defineTool({
     name: 'image_generate',
@@ -402,14 +403,16 @@ export function createImageExtension(
     },
   });
 
-  const spriteEnabled = normalizeSpriteSettings(frozenSettings.spriteGeneration).enabled;
+  const spriteEnabled = generationEnabled && normalizeSpriteSettings(frozenSettings.spriteGeneration).enabled;
   const spriteTool = defineTool({
     name: 'sprite_generate',
     description: 'Generate one coherent transparent sprite sheet, then locally split, align, validate, and encode it. '
       + 'Disabled unless pi-image-gen.spriteGeneration.enabled is true. Uses the same configured provider/model, safe '
       + 'reference-image rules, and generation boundary as image_generate. One call makes exactly one image-generation '
       + 'request and never retries automatically.',
-    parameters: buildSpriteToolParameters(durableSpriteCaps(frozenSettings)),
+    parameters: buildSpriteToolParameters(
+      spriteEnabled ? durableSpriteCaps(frozenSettings) : { api: null, quality: null, model: null },
+    ),
     replay: 'unsafe',
     executionMode: 'parallel',
     async execute(args, api, context) {
@@ -439,9 +442,12 @@ export function createImageExtension(
 
   return defineExtension({
     name: 'image-generation',
-    tools: spriteEnabled
-      ? [generateTool, compareTool, searchTool, searchCompareTool, spriteTool]
-      : [generateTool, compareTool, searchTool, searchCompareTool],
+    tools: [
+      ...(generationEnabled ? [generateTool, compareTool] : []),
+      searchTool,
+      searchCompareTool,
+      ...(spriteEnabled ? [spriteTool] : []),
+    ],
   });
 }
 

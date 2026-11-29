@@ -136,21 +136,32 @@ const spriteProperties = {
   outputDir: Type.Optional(Type.String({ minLength: 1, description: 'Sprite output root relative to the MCP process cwd.' })),
 };
 
-/** Build the MCP catalog from the package-owned capability flags, not from Pi runtime state. */
-export function buildImageMcpToolDefinitions(includeSprite: boolean): readonly ImageMcpToolDefinition[] {
-  const tools: ImageMcpToolDefinition[] = [
-    {
-      name: 'image_generate',
-      description: imageGenerateDescription,
-      inputSchema: Type.Object(generateProperties, { additionalProperties: true }),
-      annotations: paidNetwork,
-    },
-    {
-      name: 'image_compare',
-      description: imageCompareDescription,
-      inputSchema: Type.Object(compareProperties, { additionalProperties: false }),
-      annotations: paidNetwork,
-    },
+/**
+ * Build the MCP catalog from the package-owned capability flags, not from Pi runtime state.
+ * `includeSprite` applies only when generation is enabled; search stays independent.
+ */
+export function buildImageMcpToolDefinitions(
+  includeSprite: boolean,
+  includeGeneration = true,
+): readonly ImageMcpToolDefinition[] {
+  const tools: ImageMcpToolDefinition[] = [];
+  if (includeGeneration) {
+    tools.push(
+      {
+        name: 'image_generate',
+        description: imageGenerateDescription,
+        inputSchema: Type.Object(generateProperties, { additionalProperties: true }),
+        annotations: paidNetwork,
+      },
+      {
+        name: 'image_compare',
+        description: imageCompareDescription,
+        inputSchema: Type.Object(compareProperties, { additionalProperties: false }),
+        annotations: paidNetwork,
+      },
+    );
+  }
+  tools.push(
     {
       name: 'image_search',
       description: imageSearchDescription,
@@ -163,8 +174,8 @@ export function buildImageMcpToolDefinitions(includeSprite: boolean): readonly I
       inputSchema: Type.Object(searchProperties, { additionalProperties: false }),
       annotations: paidNetwork,
     },
-  ];
-  if (includeSprite) {
+  );
+  if (includeGeneration && includeSprite) {
     tools.push({
       name: 'sprite_generate',
       description: spriteDescription,

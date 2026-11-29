@@ -13,7 +13,7 @@ import {
   type CallToolResult,
 } from '@modelcontextprotocol/sdk/types.js';
 import { compareImages } from './compare.js';
-import { loadImageGenSettings } from './config.js';
+import { isImageGenerationEnabled, loadImageGenSettings } from './config.js';
 import { errorMessageForUser } from './errors.js';
 import { generateImage } from './generate.js';
 import {
@@ -80,8 +80,9 @@ export function createImageMcpServer(options: ImageMcpServerOptions = {}): Serve
   const cwd = options.cwd ?? process.cwd();
   const settings = options.settings ?? loadImageGenSettings(cwd, options.projectTrusted ?? false);
   const searchSettings = options.searchSettings ?? loadImageSearchSettings(cwd, options.projectTrusted ?? false);
-  const spriteEnabled = normalizeSpriteSettings(settings.spriteGeneration).enabled;
-  const allTools = buildImageMcpToolDefinitions(spriteEnabled);
+  const generationEnabled = isImageGenerationEnabled(settings);
+  const spriteEnabled = generationEnabled && normalizeSpriteSettings(settings.spriteGeneration).enabled;
+  const allTools = buildImageMcpToolDefinitions(spriteEnabled, generationEnabled);
   const enabled = options.enabledTools;
   const tools = enabled === undefined
     ? allTools

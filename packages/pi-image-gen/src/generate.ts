@@ -1,6 +1,6 @@
 import { RasterError, validateResize } from './node/raster.js';
 import { generateImageCore } from './core/engine.js';
-import { canonicalProviderRouteId, configuredImageRoutes, normalizeImageGenSettings } from './config.js';
+import { assertImageGenerationEnabled, canonicalProviderRouteId, configuredImageRoutes, normalizeImageGenSettings } from './config.js';
 import { prepareImageRequest } from './core/prepare.js';
 import { legacyNumericUsage } from './core/usage.js';
 import { desktopRoute, desktopTimeout } from './desktop/configuration.js';
@@ -20,6 +20,7 @@ export async function generateImage(
   params: GenerateImageParams,
   options: GenerateImageOptions,
 ): Promise<ImageGenResult> {
+  assertImageGenerationEnabled(options.settings);
   if (options.signal?.aborted) throw cancelledError('image generation');
   try { validateResize(params.resize); }
   catch (error) { throw new ImageGenError(error instanceof RasterError ? error.message : 'Invalid resize.', 'invalid resize'); }
