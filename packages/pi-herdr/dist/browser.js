@@ -20,6 +20,10 @@ const MIN_TCP_PORT = 1;
 const MAX_TCP_PORT = 65535;
 /** Bounded by the existing Browse pairing wait; not a capacity ceiling. */
 const RELAY_START_TIMEOUT_MS = 15_000;
+/** Each attempt waits only for the relay's own binding record, not for the whole retry window. */
+const RELAY_BIND_WAIT_MS = 2_000;
+/** Matches the existing extension-connection startup window and bounds dynamic retries. */
+const RELAY_RETRY_WINDOW_MS = 45_000;
 const CROCKFORD_CODE = /^[0-9A-HJKMNP-TV-Z]{8}$/;
 /** Stable unpacked Browse extension origin used by the verified relay pairing flow. */
 const BROWSE_UNPACKED_EXTENSION_ID = "afeafocngkodbmaipcngoamamfmekgfo";
@@ -436,30 +440,58 @@ async function provisionIsolated(input) {
     // Hold one allocation lock until the relay proves it owns the port. A dynamic reservation
     // can still be taken between closing the probe and the relay bind, so confirm and retry.
     const { port, env, code, binding } = await withIsolatedProvisioning(async () => {
-        const deadline = Date.now() + RELAY_START_TIMEOUT_MS;
+        const deadline = Date.now() + RELAY_RETRY_WINDOW_MS;
+        let lastFailure = "no owned relay binding appeared";
+        const retryAfterFailure = async (nextPort, failure) => {
+            if (signal?.aborted)
+                throw new Error("Browser provisioning was cancelled.");
+            if (preferredPort !== undefined)
+                throw new Error(failure);
+            const statePath = join(relayHome, "relays", String(nextPort), "relay.json");
+            await assertNoSymlinkComponents(statePath);
+            if (await access(statePath).then(() => true, () => false)) {
+                throw new Error(`The task-owned Browse relay left an unverifiable binding record on port ${nextPort}; no worker was launched.`);
+            }
+            lastFailure = failure;
+        };
         for (;;) {
             if (signal?.aborted)
                 throw new Error("Browser provisioning was cancelled.");
+            if (Date.now() >= deadline) {
+                throw new Error(`No isolated Browse relay could be started before the startup window closed (${lastFailure}); no worker was launched.`);
+            }
             const nextPort = await reservePort(preferredPort, signal);
             manifest.relayPort = nextPort;
             // Record ownership before the relay is started so early failures can be cleaned.
             await writeManifest(manifest);
             const nextEnv = isolateEnv(relayHome, nextPort);
-            const pairingOutput = await runAllowFailure(browseBinary, ["pair", "--wait-seconds", "1"], nextEnv, cwd, signal, RELAY_START_TIMEOUT_MS).catch(() => {
-                throw new Error("The task-owned Browse relay could not mint a pairing code; no browser was opened.");
-            });
-            const nextCode = parsePairingCode(pairingOutput);
-            const relayBinding = await waitForRelayBinding(relayHome, nextPort, signal, Math.max(1000, deadline - Date.now()));
+            let pairingOutput;
+            try {
+                pairingOutput = await runAllowFailure(browseBinary, ["pair", "--wait-seconds", "1"], nextEnv, cwd, signal, RELAY_START_TIMEOUT_MS);
+            }
+            catch (error) {
+                if (signal?.aborted)
+                    throw error;
+                await retryAfterFailure(nextPort, "the relay did not mint a pairing code");
+                continue;
+            }
+            let nextCode;
+            try {
+                nextCode = parsePairingCode(pairingOutput);
+            }
+            catch (error) {
+                if (signal?.aborted || preferredPort !== undefined)
+                    throw error;
+                await retryAfterFailure(nextPort, "the relay returned an unrecognized pairing code");
+                continue;
+            }
+            const relayBinding = await waitForRelayBinding(relayHome, nextPort, signal, RELAY_BIND_WAIT_MS);
             if (relayBinding !== undefined)
                 return { port: nextPort, env: nextEnv, code: nextCode, binding: relayBinding };
-            if (preferredPort !== undefined) {
-                throw new Error(`The task-owned Browse relay did not bind requested port ${nextPort}; no worker was launched.`);
-            }
-            const statePath = join(relayHome, "relays", String(nextPort), "relay.json");
-            const stateExists = await access(statePath).then(() => true, () => false);
-            if (stateExists || (await listenerPids(nextPort)).length > 0 || Date.now() >= deadline) {
-                throw new Error(`The reserved Browse port ${nextPort} could not be handed to the task-owned relay; no worker was launched.`);
-            }
+            await retryAfterFailure(nextPort, preferredPort !== undefined
+                ? `The task-owned Browse relay did not bind requested port ${nextPort}; no worker was launched.`
+                : `the reserved port ${nextPort} was taken before the relay bound it`);
+            // Another local listener won the released reservation. Never touch it; choose a fresh OS port.
         }
     });
     manifest.relayPid = binding.pid;
