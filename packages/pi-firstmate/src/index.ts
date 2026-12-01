@@ -132,6 +132,7 @@ export default function firstMateExtension(pi: ExtensionAPI): void {
 	let savedActiveTools: string[] | null = null;
 	let savedBaselineKey: string | null = null;
 	let offRequestPrepared = false;
+	let coordinatorCodemodePending = false;
 	let skillWarningKey: string | null = null;
 	// Cached for the synchronous Ask release hook, which receives no context.
 	let sessionCtx: ExtensionContext | undefined;
@@ -366,7 +367,10 @@ export default function firstMateExtension(pi: ExtensionAPI): void {
 			// Record everything that is actually active before hiding it. This
 			// includes direct tools registered and auto-activated during the run,
 			// without adding tools that were never active.
-			savedActiveTools = ordinaryTools(savedActiveTools === null ? active : [...new Set([...savedActiveTools, ...active])]);
+			// Codemode activated solely for coordinator use must not enter the saved baseline.
+			const baselineActive = savedActiveTools !== null && !savedActiveTools.includes("codemode")
+				? active.filter((name) => name !== "codemode") : active;
+			savedActiveTools = ordinaryTools(savedActiveTools === null ? baselineActive : [...new Set([...savedActiveTools, ...baselineActive])]);
 			saveToolBaseline(ctx, savedActiveTools);
 			toolGate.hide();
 			// Never widen ASK's read-only set. Only the owning scheduler can make
@@ -374,8 +378,12 @@ export default function firstMateExtension(pi: ExtensionAPI): void {
 			if (coordinatorMode().effective && !askGuardActive()) {
 				const available = pi.getAllTools().filter((tool) => coordinatorOnly.has(tool.name) && tool.exposure === "model-only");
 				const current = pi.getActiveTools();
-				const missing = available.filter((tool) => !current.includes(tool.name));
-				if (missing.length > 0) pi.setActiveTools([...current, ...missing.map((tool) => tool.name)]);
+				const missing = available.filter((tool) => !current.includes(tool.name)).map((tool) => tool.name);
+				if (!current.includes("codemode") && pi.getAllTools().some((tool) => tool.name === "codemode")) {
+					missing.push("codemode");
+					if (!savedActiveTools.includes("codemode")) coordinatorCodemodePending = true;
+				}
+				if (missing.length > 0) pi.setActiveTools([...current, ...missing]);
 			}
 			return;
 		}
@@ -386,9 +394,10 @@ export default function firstMateExtension(pi: ExtensionAPI): void {
 		// again after that guard restores its captured list.
 		if (askGuardActive()) return;
 
-		const active = pi.getActiveTools();
+		const active = pi.getActiveTools().filter((name) => name !== "codemode" || !coordinatorCodemodePending);
+		coordinatorCodemodePending = false;
 		const activeSet = new Set(active);
-		if (savedActiveTools.some((name) => !activeSet.has(name))) {
+		if (savedActiveTools.some((name) => !activeSet.has(name)) || active.length !== pi.getActiveTools().length) {
 			pi.setActiveTools([...new Set([...savedActiveTools, ...active])]);
 		}
 	}
@@ -743,6 +752,7 @@ export default function firstMateExtension(pi: ExtensionAPI): void {
 		refreshConfig();
 		refreshSessionState(ctx);
 		worker = await classifyWorker();
+		coordinatorCodemodePending = resolveMode().effective && savedActiveTools !== null && !savedActiveTools.includes("codemode") && pi.getActiveTools().includes("codemode");
 		loadPolicy();
 
 		const mode = resolveMode();
@@ -849,7 +859,7 @@ export default function firstMateExtension(pi: ExtensionAPI): void {
 		const coordinatorOnly = toolGate.coordinatorOnlyNames();
 		if (savedActiveTools !== null) {
 			try {
-				pi.setActiveTools([...new Set([...savedActiveTools, ...pi.getActiveTools()])].filter((name) => !coordinatorOnly.has(name)));
+				pi.setActiveTools([...new Set([...savedActiveTools, ...pi.getActiveTools()])].filter((name) => !coordinatorOnly.has(name) && (name !== "codemode" || !coordinatorCodemodePending)));
 			} catch {
 				// Shutdown cleanup is best-effort.
 			}

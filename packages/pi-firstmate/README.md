@@ -103,7 +103,7 @@ If delegation is unavailable or fails, the coordinator should report the concret
 
 ### Coordinator tool allowlist
 
-While coordinator mode is effective, the model can use only `read`, `grep`, `find`, `ls` and tools registered by an installed pi-tasks, pi-loop-monitor, pi-decisions, pi-herdr or pi-schedulers package. The extension derives that set from the packages' actual registrations, so their task, decision, monitor, loop and Agent tools keep their normal schemas and behavior; `MonitorCreate` is not argument-filtered. Other active tools are hidden from the model and re-filtered before each request, including direct tools registered during a multi-turn run such as a slow MCP connection. Direct or nested calls to them are rejected at Pi's `tool_call` boundary with an actionable delegation message, including nested calls made through codemode or another tool.
+While coordinator mode is effective, the model can use `read`, `grep`, `find`, `ls`, `codemode`, selected Hindsight memory tools, and tools registered by an installed pi-tasks, pi-loop-monitor, pi-decisions, pi-herdr or pi-schedulers package. The extension derives that set from the packages' actual registrations, so their task, decision, monitor, loop and Agent tools keep their normal schemas and behavior; `MonitorCreate` is not argument-filtered. Other active tools are hidden from the model and re-filtered before each request, including direct tools registered during a multi-turn run such as a slow MCP connection. Direct or nested calls to them are rejected at Pi's `tool_call` boundary with an actionable delegation message, including nested calls made through codemode or another tool.
 
 Off mode, an explicit `--firstmate-worker` process and verified Core workers keep ordinary tools. `/firstmate off` and `/firstmate default` restore the active-tool set that existed before the restriction, without enabling unrelated inactive tools. The baseline is stored in existing session state under this session's identity, so turning the mode off after resuming a saved session restores the original set even when the restricted declarations were the last ones recorded. A fork does not inherit another session's baseline.
 
@@ -111,7 +111,7 @@ When pi-research (`/ask`) owns its read-only guard, First Mate keeps that restri
 
 This is Pi tool-call enforcement, not an OS sandbox. Allowed tools can still start or control processes, and permissions, trust, user authorization and `/ask` or `/btw` limits still apply. Do not describe it as absolute prevention through every allowed command or monitor.
 
-Shell, codemode and project-edit tools are intentionally unavailable to a coordinator; this is not a missing permission or a broken installation. A blocked call reports the restriction and points to checking the installed delegation backend, not to enabling the tool.
+Shell and project-edit tools are intentionally unavailable to a coordinator, including through codemode. Codemode is for coordination, discovery and Hindsight memory; its Hindsight allowlist permits recall, retain, reflection and read-only discovery, not deletion or administration. Codemode's built-in `models` functions do not pass through the tool-call gate and are not blocked; they remain outside this restriction. A blocked tool call points to delegation, not to enabling the tool.
 
 ### Optional scheduler creation
 

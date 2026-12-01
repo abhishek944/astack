@@ -104,15 +104,15 @@ Delegate a multi-step specialized workflow as a whole, before it starts:
 
 ## Coordinator tool availability
 
-When First Mate is effectively on in a primary session, the extension restricts the model to `read`, `grep`, `find`, `ls` and every tool registered by an installed pi-tasks, pi-loop-monitor, pi-decisions, pi-herdr or pi-schedulers package. Other registered tools are removed from the model-facing set and re-filtered before each request, including tools registered during a multi-turn run, and direct or nested calls to them are rejected at Pi's `tool_call` boundary with a delegation explanation. The allowlist is derived from the packages' actual installed registrations, not from tool annotations, so their orchestration, tracking, decision and monitor tools stay usable unchanged. In particular, `MonitorCreate` keeps its normal arguments and behavior.
+When First Mate is effectively on in a primary session, the extension permits `read`, `grep`, `find`, `ls`, `codemode`, selected Hindsight memory tools, and every tool registered by an installed pi-tasks, pi-loop-monitor, pi-decisions, pi-herdr or pi-schedulers package. Other registered tools are removed from the model-facing set and re-filtered before each request, including tools registered during a multi-turn run, and direct or nested calls to them are rejected at Pi's `tool_call` boundary with a delegation explanation. The allowlist is derived from the packages' actual installed registrations, not from tool annotations, so their orchestration, tracking, decision and monitor tools stay usable unchanged. In particular, `MonitorCreate` keeps its normal arguments and behavior.
 
 Scheduler creation is a coordinator-only optional capability. The scheduler package owns its registration, schema, confirmation and storage; First Mate controls only its exposure through the authoritative effective mode. Absent/off/suppressed First Mate keeps it hidden. Without UI, or after cancellation, abort or an effective-mode change while the confirmation is open, nothing is saved. It does not grant project trust/authentication or create a worktree during authoring. Scheduled workers keep normal configured tools/extensions/MCP with First Mate suppressed and cannot recursively use coordinator-only creation. Never route a scheduling request through a worker to bypass this human gate.
 
-### Missing shell and codemode are intentional
+### Shell and project editing are intentionally unavailable
 
-`bash`, `edit`, `write` and `codemode` are intentionally unavailable to a coordinator; calls to them are blocked even though they work in ordinary sessions. This is the coordinator restriction, not a broken package, missing permission or configuration error. Do not ask the user to enable those tools, and do not try to bypass the allowlist with another tool.
+`bash`, `edit` and `write` are intentionally unavailable to a coordinator, including nested calls. Use `codemode` for coordination, tool discovery, and Hindsight memory, not project execution. The Hindsight allowlist permits recall, retain, reflection and read-only discovery, not deletion or other administrative mutations. Codemode's built-in `models` functions are outside the tool-call gate and are not blocked; do not use them for project execution. This is not an OS sandbox and does not constrain the internals of allowed tools.
 
-When a shell or codemode call is blocked, treat it as a routing signal:
+When a shell or project-edit call is blocked, treat it as a routing signal:
 
 1. Check that an authorized delegation backend is actually installed and ready—use `/firstmate status`, the backend's own status or list tools (with pi-herdr, its Agent tools), or its documented checks.
 2. Delegate the work through that backend.

@@ -16,7 +16,12 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { ExtensionAPI, SourceInfo } from "@earendil-works/pi-coding-agent";
 
-const INSPECTION_TOOLS = new Set(["read", "grep", "find", "ls"]);
+const INSPECTION_TOOLS = new Set(["read", "grep", "find", "ls", "codemode"]);
+const HINDSIGHT_TOOLS = new Set([
+	"retain", "sync_retain", "recall", "reflect", "list_memories", "get_memory",
+	"list_documents", "get_document", "list_operations", "get_operation", "list_tags", "get_bank",
+	"get_knowledge_base_tree", "search_knowledge_base", "get_knowledge_page",
+]);
 
 /** Installed packages whose tools stay available to a coordinator. */
 export const APPROVED_PACKAGES = new Set([
@@ -30,7 +35,7 @@ export const APPROVED_PACKAGES = new Set([
 const COORDINATOR_ONLY_PACKAGES = new Set(["@abhishek944/pi-schedulers"]);
 
 export const COORDINATOR_TOOLS_DESCRIPTION =
-	"read, grep, find, ls and installed pi-tasks, pi-loop-monitor, pi-decisions, pi-herdr and coordinator-only pi-schedulers tools";
+	"read, grep, find, ls, codemode, approved Hindsight memory tools and installed pi-tasks, pi-loop-monitor, pi-decisions, pi-herdr and coordinator-only pi-schedulers tools";
 
 type ToolHost = Pick<ExtensionAPI, "getActiveTools" | "getAllTools" | "setActiveTools">;
 
@@ -92,6 +97,7 @@ export function createToolGate(pi: ToolHost): ToolGate {
 		const allowed = new Set(INSPECTION_TOOLS);
 		for (const tool of pi.getAllTools()) {
 			if (APPROVED_PACKAGES.has(sourcePackage(tool.sourceInfo) ?? "")) allowed.add(tool.name);
+			if (tool.namespace?.name === "mcp__hindsight" && tool.name.startsWith("mcp__hindsight__") && HINDSIGHT_TOOLS.has(tool.name.slice("mcp__hindsight__".length))) allowed.add(tool.name);
 		}
 		return allowed;
 	}
