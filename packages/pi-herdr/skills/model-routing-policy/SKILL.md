@@ -31,13 +31,13 @@ Herdr's Routing panel edits this block; it is the policy, and `notes` carries th
       "fast": "off"
     },
     {
-      "model": "opencode-go/hy4-flash-free",
+      "model": "opencode-go/deepseek-v4.1-flash",
       "when": "All subagents in `ui-ux-testing` sessions, including audit, component consistency, source investigation, synthesis and caller-requested read-only rechecks, except workers doing computer-use or browser-testing execution",
       "thinking": "max",
       "fast": "off"
     },
     {
-      "model": "opencode-go/hy4-flash-free",
+      "model": "opencode-go/deepseek-v4.1-flash",
       "when": "Implementation, research, exploration, design, other non-review work",
       "thinking": "max",
       "fast": "off"
