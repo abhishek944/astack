@@ -4,12 +4,7 @@
   "files": [
     {
       "path": "skills/aside-browser/SKILL.md",
-      "sha256": "28723f6a65c2bc4e5f22b49364a5184663162497e7733f2be92391d07d7a1a28",
-      "executable": false
-    },
-    {
-      "path": "skills/browser-testing/SKILL.md",
-      "sha256": "59b73b082d7172d5dbc0d768d9f059f6871243f26de4c853fb210cc8a6e85bde",
+      "sha256": "8a49cc747008773a21a74d7fba95de82c27e68899a13462ebbbab1e840b1a6b0",
       "executable": false
     },
     {
@@ -29,7 +24,12 @@
     },
     {
       "path": "skills/implement/SKILL.md",
-      "sha256": "445b0be868c5c8cbfe3503db01f639cc3182937fc2d4e2e8a6ace45782d58900",
+      "sha256": "bb006e1bc910142324ed1ad02b96265fc1e936d8ca35e24d069e1a229c321c08",
+      "executable": false
+    },
+    {
+      "path": "skills/opencode-browse/SKILL.md",
+      "sha256": "da90eb4d34cec189cc6f5ecc78047c494967d2a82169336149a0444c70b5c5ad",
       "executable": false
     },
     {
@@ -49,12 +49,12 @@
     },
     {
       "path": "skills/refactor/SKILL.md",
-      "sha256": "19fb2cbf3f14ac9e51e1d29ba9074c84db189e4fa56081ef584f3f5c97c2ab5a",
+      "sha256": "79b2a29c5f8b112f96ce4a557f35fc56f0aa00496bd466bf63bf4751bff4756a",
       "executable": false
     },
     {
       "path": "skills/release-status/SKILL.md",
-      "sha256": "bd75bd096afa9171c9245f1dfa78c2d641ecb200002460e9c2961067535b7a6a",
+      "sha256": "6fb99aa8bd90486ded6aace33e3caf189a04c80a6b1a4c760fe7eecd3d5ba08f",
       "executable": false
     },
     {

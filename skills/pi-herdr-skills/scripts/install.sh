@@ -30,8 +30,9 @@ Installs skills into ~/.agents/skills. No permission extension is required or in
                     $ASTACK_BROWSER, then the ASTACK_BROWSER line in
                     $ASTACK_HOME/env.sh, then aside. aside and both select the
                     managed aside-browser skill; browser-use and none select no
-                    managed browser skill. An unselected skill is never installed,
-                    never reported as a conflict, and never removed.
+                    managed Aside skill. opencode-browse is always selected as a
+                    non-backend-specific isolated workflow. An unselected skill is
+                    never installed, reported as a conflict, or removed.
   --uninstall       Remove matching installed skills. Modified files require
                     --force and are backed up before removal.
 
@@ -91,7 +92,8 @@ browser_selection=${browser_selection:-aside}
 # The retired browser-use skill is no longer part of the managed set. The
 # legacy backend names are still accepted so recorded selections keep working:
 # aside and both select the managed Aside skill; browser-use and none select
-# no managed browser skill. --without still excludes any named managed skill.
+# no managed Aside skill. opencode-browse remains selected for isolated work;
+# --without still excludes any named managed skill.
 case "$browser_selection" in
   aside|both) : ;;
   browser-use|none) without+=(aside-browser) ;;

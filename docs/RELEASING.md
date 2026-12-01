@@ -1,6 +1,6 @@
 # Astack releases
 
-Astack publishes each package independently. The root is private and has no npm workspaces or shared lockfile. Release status is read-only; publication is a separate GitHub Actions run started only by an explicit workflow dispatch, either by a user or by an assistant with that user's explicit authorization.
+Astack publishes each package independently. The root is private and has no npm workspaces or shared lockfile. Release status is read-only; publication is a separate GitHub Actions run started only by an explicit workflow dispatch, either by a user or by an assistant acting under the user's standing Astack publication authorization within the current task's scope.
 
 ## Check release state
 
@@ -54,7 +54,7 @@ Remote state does not change local `publishable`, but it is reported separately 
 
 The workflow is `.github/workflows/publish.yml`. It has no automatic triggers. Drift detection, tags, branch pushes, status checks, and agent inference cannot start a publication.
 
-Publication requires an explicit user request defining a bounded scope. The request may name one exact package and version, or authorize a bounded batch such as publishing all eligible extensions. The user may select **Run workflow** for individual packages, or may explicitly authorize the assistant to dispatch the same workflow. For each target, the assistant must re-run release status, resolve the exact package, version, and immutable commit from that report, and validate the target with `node scripts/release-status.mjs --verify-target --package <package> --version <version> --commit <40-character-sha> --format json`. A bounded batch includes only packages in the authorized scope with no blockers; unpublished bootstrap cases and blocked packages are skipped and reported. The dispatch inputs are:
+The user has given standing authorization for Astack package publication, including a single eligible package, without repeated permission. Publication must be within the current task's scope and must not conflict with stronger or more specific instructions; a read-only status request does not itself request publication. The user may select **Run workflow**, or the assistant may dispatch it. For each target, the assistant must re-run release status, resolve the exact package, version, and immutable commit from that report, and validate the target with `node scripts/release-status.mjs --verify-target --package <package> --version <version> --commit <40-character-sha> --format json`. Include only in-scope packages with no blockers; skip and report unpublished bootstrap cases and blocked packages. The dispatch inputs are:
 
 | Input | Meaning |
 | --- | --- |
@@ -62,24 +62,24 @@ Publication requires an explicit user request defining a bounded scope. The requ
 | `version` | Exact version in that directory's `package.json`. |
 | `commit` | Full immutable 40-character Git commit SHA to build and publish. |
 
-The user's explicit request is the authorization; the workflow dispatch is the execution step. If the assistant is authorized to dispatch, it runs:
+The standing authorization is not an automatic trigger; the workflow dispatch is the execution step. For an in-scope eligible target, the assistant runs:
 
 ```bash
 gh workflow run publish.yml --repo abhishek944/astack --ref main \
   -f package=<package-directory> -f version=<exact-version> -f commit=<full-40-character-sha>
 ```
 
-Use the remote ref that contains the workflow; `main` is the normal ref. Confirm the returned run URL. For a batch, repeat target validation and dispatch once per eligible package; one authorization can cover several dispatches, but each run publishes exactly one package at one commit. Report each package's version, commit, run URL, outcome, and any skipped or blocked reason. Never infer authorization from drift alone. The `npm-publish` environment provides an optional second human gate: configure required reviewers in GitHub repository settings before relying on it. The workflow checks out only that commit, verifies the manifest and registry state, installs and builds dependencies inside that package only, verifies `npm pack --dry-run --ignore-scripts --json` against the fresh build, then runs `npm publish --access public` with OIDC trusted publishing. It uses `contents: read` and `id-token: write`; it does not use `NODE_AUTH_TOKEN`, an OTP, or a long-lived npm token.
+Use the remote ref that contains the workflow; `main` is the normal ref. Confirm the returned run URL. For a batch, repeat target validation and dispatch once per eligible package; the standing authorization can cover several dispatches, but each run publishes exactly one package at one commit. Report each package's version, commit, run URL, outcome, and any skipped or blocked reason. Do not expand the task's scope from drift alone. The `npm-publish` environment provides an optional second human gate: configure required reviewers in GitHub repository settings before relying on it. The workflow checks out only that commit, verifies the manifest and registry state, installs and builds dependencies inside that package only, verifies `npm pack --dry-run --ignore-scripts --json` against the fresh build, then runs `npm publish --access public` with OIDC trusted publishing. It uses `contents: read` and `id-token: write`; it does not use `NODE_AUTH_TOKEN`, an OTP, or a long-lived npm token.
 
 The workflow publishes one package per run. A failed or blocked package does not imply anything about other packages. Reruns with the same inputs stop if the version is already published.
 
 ## One-time setup and trusted publishers
 
-Human account access remains required for package ownership and write access, npm 2FA, GitHub environment reviewers, first-publish bootstrap, and correcting a mismatched existing publisher. For the six already published packages the user has explicitly named for setup, the user may separately authorize the assistant to add GitHub Actions trusted publishers in their signed-in browser. That authority covers only those exact npm publisher entries. It never covers a workflow dispatch, publication, tokens, 2FA approvals, or changes to other npm or GitHub settings.
+Human account access remains required for package ownership and write access, npm 2FA, GitHub environment reviewers, first-publish bootstrap, and correcting a mismatched existing publisher. The user's standing authorization permits the assistant to add the specified Astack GitHub Actions trusted publisher for existing packages, including a single package, when setup is within the current task's scope and no stronger or more specific instruction prohibits it. This setup authority covers only the specified npm publisher entries, not tokens, 2FA approvals, or changes to other npm or GitHub settings. Publication has its own standing authorization and must independently be within task scope.
 
 1. Merge this workflow file to `main` with the filename `publish.yml`. npm requires the workflow to exist before the trusted publisher is registered.
 2. In GitHub, create or open the `npm-publish` environment and add required reviewers if a second approval gate is wanted. This is a human-owned security control; an assistant must not change or bypass it.
-3. For each of the six already published, explicitly authorized packages, register the trusted publisher on npmjs.com under the package's **Settings → Trusted publishing → Add trusted publisher**. A human may do this directly. An assistant may do it only under separate explicit user authorization naming those exact packages. For each target, resolve the exact package directory from that authorization, confirm it is in the publish allowlist, and use the read-only `npm run release:status -- --package <package-directory> --format json` check to confirm registry state; never infer a new target from drift. Then follow `browser-testing` and then `aside-browser` for signed-in work: resolve the active account and profile, start on the real package page, and inspect existing entries before acting.
+3. For each in-scope existing package, register the trusted publisher on npmjs.com under the package's **Settings → Trusted publishing → Add trusted publisher**. A human or an assistant under the standing setup authorization may do this. For each target, resolve the exact package directory from the task scope, confirm it is in the publish allowlist, and use the read-only `npm run release:status -- --package <package-directory> --format json` check to confirm registry state; do not expand the task's scope from drift alone. Follow `aside-browser` for signed-in work: resolve the active account and profile, start on the real package page, and inspect existing entries before acting.
    - GitHub owner: `abhishek944`
    - Repository: `astack`
    - Workflow filename: `publish.yml`
@@ -98,8 +98,8 @@ Human account access remains required for package ownership and write access, np
 
    After saving, read back the entry and verify the exact package name, owner, repository, workflow filename, environment, and allowed action. `npm trust list <package>` is a nonsecret check when available. The assistant must not add other publishers, change other npm settings, delete or replace existing entries, create tokens, dispatch the workflow, or publish. Stop at any password, 2FA or OTP, consent, recovery, or ambiguous-account prompt; the user completes those approvals in their own session. Never ask the user to paste a code into chat or capture one in a screenshot, log, or task artifact.
 
-   Repeat for each authorized package, substituting its package name. npm 2FA, write access to the package, and an existing package are actual security gates, not steps to automate away. A newly registered trusted publisher must complete one successful publish soon after registration or npm expires it. That expiry condition does not authorize a test publish or workflow dispatch; a separate publication authorization is still required.
-4. Bootstrap packages that have never been published. npm cannot register a trusted publisher for a package that does not exist, and this setup authorization never includes an unpublished package. A human publishes the first version manually from that package directory with their own interactive npm 2FA, or uses `npm stage publish` and approves the staged version with 2FA. After the package exists, add its trusted publisher under a separate setup authorization and use the workflow for later versions only after a separate publication authorization.
+   Repeat for each authorized package, substituting its package name. npm 2FA, write access to the package, and an existing package are actual security gates, not steps to automate away. A newly registered trusted publisher must complete one successful publish soon after registration or npm expires it. That expiry condition alone does not make a test publish or workflow dispatch part of the current task.
+4. Bootstrap packages that have never been published. npm cannot register a trusted publisher for a package that does not exist, and this setup authorization never includes an unpublished package. A human publishes the first version manually from that package directory with their own interactive npm 2FA, or uses `npm stage publish` and approves the staged version with 2FA. After the package exists, the standing authorization permits in-scope trusted-publisher setup and later workflow publication, subject to the checks and boundaries above.
 5. After a verified OIDC publish, check the registry entry for `dist.attestations.provenance` and run `npm audit signatures`. This is optional hardening once the trusted publisher is known to work; it is not required before the first test publish.
 
 If a publish fails with `ENEEDAUTH`, check the exact workflow filename, `id-token: write`, GitHub-hosted runner, `repository.url`, and trusted-publisher fields before changing anything else. Do not retry an uncertain publish blindly; re-read the registry state first.
@@ -123,6 +123,6 @@ Every publishable package declares:
 }
 ```
 
-The exact repository URL and workflow fields matter to npm trusted publishing. Adding a new publishable package requires adding it to the allowlist in `scripts/release-status.mjs`, setting this metadata, bootstrapping it if needed by a human, and registering its trusted publisher under a separate explicit setup authorization.
+The exact repository URL and workflow fields matter to npm trusted publishing. Adding a new publishable package requires adding it to the allowlist in `scripts/release-status.mjs`, setting this metadata, bootstrapping it if needed by a human, and registering its trusted publisher under the standing setup authorization when in scope.
 
 No application capacity limits are added by this automation. Git's full 40-character SHA and npm's immutable name/version pair are release-identity requirements, not throughput controls.

@@ -25,7 +25,8 @@ executable modes.
   --browser BACKEND  Browser skill selection for this host (default: $ASTACK_BROWSER,
                      else the ASTACK_BROWSER line in $ASTACK_HOME/env.sh, else
                      aside). aside and both verify the managed aside-browser
-                     skill; browser-use and none verify no managed browser skill.
+                     skill; browser-use and none do not verify aside-browser.
+                     All selections verify opencode-browse unless scoped out.
                      Legacy values keep recorded hosts working.
   --skill NAME       Check only this managed skill. Repeatable. NAME must be a
                      directory under skills/ and must be selected by the browser
@@ -82,7 +83,8 @@ esac
 
 # The retired browser-use skill is no longer in the managed set. Legacy backend
 # names are accepted so recorded selections remain valid: aside and both select
-# the managed Aside skill; browser-use and none select no browser skill.
+# the managed Aside skill; browser-use and none omit it. opencode-browse
+# remains selected independently for task-owned isolated browsing.
 browser_selected=()
 case "$browser_selection" in
   aside|both) browser_selected=(aside-browser) ;;
