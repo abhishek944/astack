@@ -1,6 +1,6 @@
 {
   "name": "@abhishek944/pi-review",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Skill-only Pi package for change review, module design, security auditing, UI/UX auditing, logging standards and scope policies.",
   "keywords": [
     "pi-package",
