@@ -65,7 +65,7 @@ Run `git status` to review them.
 
 ## Excluded repositories
 
-- `pi-web-access` — verified fork of `nicobailon/pi-web-access`; third-party, not imported.
+- `pi-web-access` was originally excluded as third-party. Under explicit user direction, its existing `abhishek944/pi-web-access` fork is now maintained at `packages/pi-web-access`, imported from upstream `4427fb2044adcd176ced091dc82ff787f3b039ff` (manifest 0.48.0). Its MIT attribution, independent lockfile and original npm identity are preserved. This source import does not move existing data, replace the global npm install, or authorize first-party publication; see `packages/pi-web-access/ASTACK.md`.
 - `pi-sandbox` — first-party repository, retired on 2026-11-03 under explicit user authorization. Local HEAD matched `origin/main` at `24a34e798df4833d6c3ac661a2ed15ab2b1eb398`, the worktree was clean, and `gh repo view` confirmed owner `abhishek944`, `isFork: false`. The remote `abhishek944/pi-sandbox` and the local checkout were deleted after a verified backup at `../pi-extensions/var/migration-backups/pi-sandbox-20261103T152831Z/`:
   - `pi-sandbox.git.bundle` — complete history, `sha256 38779cf7cb25d5f4d92425f834b56c271d04bd8e801cf2d7d965b72a9be0f37f`
   - `pi-sandbox-worktree.tar.gz` — working tree including `.git` and `dist`, `sha256 4a93d38c3d99cc0fc3ad1faf2006a887ef521c429dd1d106fc747b374ff1621c`

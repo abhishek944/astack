@@ -1,6 +1,6 @@
 # Astack
 
-Single monorepo for first-party Pi packages, shared skills, and services.
+Single monorepo for first-party Pi packages, a maintained third-party fork, shared skills, and services.
 
 Each directory under `packages/`, `skills/`, and `services/` is an independent unit with its own manifest, dependency tree, build, and release lifecycle. The root is a private container: it holds documentation and a thin verification script, and has no runtime dependencies, no npm workspaces, and no shared lockfile.
 
@@ -50,7 +50,7 @@ The tables below list the current source-of-record surface: registered tool name
 
 ### External globally configured packages
 
-`pi-web-access` and `@narumitw/pi-usage` are configured globally outside this checkout and are intentionally not Astack units.
+`pi-web-access` source is maintained in `packages/pi-web-access` as the existing third-party fork, outside first-party npm publication. See its [provenance and contribution contract](packages/pi-web-access/ASTACK.md). The current global npm installation is unchanged; setup does not replace it. `@narumitw/pi-usage` remains an external global package.
 
 | Package | Runtime tools | Slash commands | Bundled skills | Notes and gates |
 |---|---|---|---|---|

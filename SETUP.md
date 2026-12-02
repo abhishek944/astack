@@ -322,7 +322,7 @@ Boundaries (do not read the counts as “everything works”):
 - Aside: install the app and CLI, then run `aside guide` before browser work. Setup installs the bundled managed `aside-browser` skill only; the live instructions come from `aside guide`. Login, updates and the MCP server stay user-owned; an actual consent or login prompt is a stop point, never something the installer resolves.
 - Slack: create the app/tokens and private config, then start exactly one listener. See `services/pi-slack/README.md`.
 - Security sandbox: no OS sandbox ships with Astack. `security-audit` target execution stays source-only until a reviewed sandbox is provided.
-- Optional external packages: `pi-web-access` and `@narumitw/pi-usage` are separate global packages; Astack neither installs nor configures them.
+- Optional global packages: setup neither installs nor configures `pi-web-access` or `@narumitw/pi-usage`. The existing `pi-web-access` fork source is maintained separately under `packages/pi-web-access`; root checks build it independently, but it is excluded from first-party npm publication and global replacement.
 
 ## Slack capability boundary
 
