@@ -57,7 +57,7 @@ export function capabilitiesForApi(
   api: ApiStyle,
 ): ImageModelCapabilities {
   const clean = { ...capabilities };
-  if (api === 'gemini') {
+  if (api === 'gemini' || api === 'minimax') {
     delete clean.sizes;
     delete clean.sizeRange;
   } else {
@@ -75,7 +75,7 @@ export function capabilitiesForApi(
   if (api !== 'openai' && api !== 'openrouter' && api !== 'codex') {
     delete clean.qualityValues;
   }
-  if (api !== 'openai' && api !== 'openrouter' && api !== 'codex' && api !== 'ark' && api !== 'mai') {
+  if (api !== 'openai' && api !== 'openrouter' && api !== 'codex' && api !== 'ark' && api !== 'mai' && api !== 'ideogram') {
     delete clean.backgroundValues;
   }
   if (api !== 'openrouter' && api !== 'recraft') delete clean.responseFormats;
@@ -97,7 +97,7 @@ export function capabilitiesForApi(
     clean.supportsThoughtOutput = true;
   }
   delete clean.supportsThinking;
-  if (api !== 'dashscope') {
+  if (api !== 'dashscope' && api !== 'ideogram') {
     delete clean.supportsAsyncMode;
     delete clean.supportsSequentialSets;
     delete clean.sequentialMaxImages;
@@ -119,7 +119,7 @@ export function capabilitiesForApi(
   }
   if (api !== 'openai') delete clean.supportsSvgAuthor;
   if (api !== 'stability' && api !== 'recraft') delete clean.supportsStrength;
-  if (api !== 'openai' && api !== 'openrouter' && api !== 'bfl' && api !== 'stability' && api !== 'recraft') {
+  if (api !== 'openai' && api !== 'openrouter' && api !== 'bfl' && api !== 'stability' && api !== 'recraft' && api !== 'minimax') {
     delete clean.outputFormats;
   }
   if (api !== 'openai' && api !== 'openrouter') delete clean.supportsOutputCompression;
@@ -143,14 +143,14 @@ export function capabilitiesForApi(
   ) {
     delete clean.supportsOutputCompression;
   }
-  if (api !== 'openai' && api !== 'recraft') delete clean.supportsMask;
+  if (api !== 'openai' && api !== 'recraft' && api !== 'ideogram') delete clean.supportsMask;
   if (api !== 'dashscope' && api !== 'openrouter' && api !== 'stability' && api !== 'recraft') {
     delete clean.supportsNegativePrompt;
   }
-  if (api !== 'dashscope' && api !== 'openrouter' && api !== 'stability' && api !== 'recraft' && api !== 'bfl' && api !== 'adobe-firefly' && api !== 'cloudflare') {
+  if (api !== 'dashscope' && api !== 'openrouter' && api !== 'stability' && api !== 'recraft' && api !== 'bfl' && api !== 'adobe-firefly' && api !== 'cloudflare' && api !== 'ideogram') {
     delete clean.supportsSeed;
   }
-  if (api !== 'dashscope' && api !== 'recraft' && api !== 'bfl') {
+  if (api !== 'dashscope' && api !== 'recraft' && api !== 'bfl' && api !== 'ideogram') {
     delete clean.supportsPromptEnhance;
   }
   if (api !== 'dashscope' && api !== 'ark') delete clean.supportsWatermark;

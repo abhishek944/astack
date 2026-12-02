@@ -35,6 +35,7 @@ import {
  */
 
 const BFL_CALLBACK_ORIGINS = ['https://api.bfl.ai', 'https://api.eu.bfl.ai', 'https://api.us.bfl.ai'];
+const FLUX3_TIER_RE = /^(768sq|1k|1\.5k|2k|4k|match_input)$/i;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -122,20 +123,45 @@ export const bflAdapter: ImageProviderAdapter = {
     const base = withDefaultPath(provider.baseUrl, '/v1');
     const submitUrl = `${base}/${encodeURIComponent(remoteModelId)}`;
     const body: Record<string, unknown> = { prompt: params.prompt };
+    // FLUX 3 Image and FLUX 3 Image Klein share one `images` array and a
+    // resolution tier, but only Klein documents seed and output_format.
+    const flux3 = remoteModelId.startsWith('flux-3-image');
+    const flux3Klein = remoteModelId === 'flux-3-image-klein';
+    const allowSeedAndFormat = !flux3 || flux3Klein;
     if (params.size) {
-      const match = SIZE_PIXEL_RE.exec(params.size.trim());
+      const size = params.size.trim();
+      const match = SIZE_PIXEL_RE.exec(size);
       if (match) {
         body.width = Number(match[1]);
         body.height = Number(match[2]);
+      } else if (flux3) {
+        const tier = size.toLowerCase();
+        if (!FLUX3_TIER_RE.test(tier)) {
+          throw new ImageGenError(
+            `${provider.name} does not support size "${size}". Use WIDTHxHEIGHT or a documented resolution tier.`,
+            `${providerLogLabel(provider)} invalid FLUX 3 size`,
+          );
+        }
+        if (tier === 'match_input' && remoteModelId !== 'flux-3-image') {
+          throw new ImageGenError(
+            `${provider.name} match_input is available only on flux-3-image.`,
+            `${providerLogLabel(provider)} match_input unsupported`,
+          );
+        }
+        body.resolution = tier;
       }
     }
-    if (params.outputFormat) body.output_format = params.outputFormat;
-    if (params.seed != null) body.seed = params.seed;
-    if (params.promptEnhance === false) body.disable_pup = true;
+    if (params.outputFormat && allowSeedAndFormat) body.output_format = params.outputFormat;
+    if (params.seed != null && allowSeedAndFormat) body.seed = params.seed;
+    if (params.promptEnhance === false && !flux3) body.disable_pup = true;
     const referenceUrls = requirePublicUrl(inputs ?? [], provider);
-    referenceUrls.forEach((url, index) => {
-      body[index === 0 ? 'input_image' : `input_image_${index + 1}`] = url;
-    });
+    if (flux3) {
+      if (referenceUrls.length > 0) body.images = referenceUrls;
+    } else {
+      referenceUrls.forEach((url, index) => {
+        body[index === 0 ? 'input_image' : `input_image_${index + 1}`] = url;
+      });
+    }
 
     const submitted = await requestJson(provider, fetchImpl, submitUrl, {
       method: 'POST',

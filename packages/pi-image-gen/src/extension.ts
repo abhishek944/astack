@@ -931,7 +931,7 @@ export function buildImageToolParameters(caps: ImageToolCapabilities): TObject {
   const tieredImageSizes = (declaredImageSizes?.length ?? 0) > 1 ? declaredImageSizes : undefined;
   const genericGemini = caps.api === 'gemini' && !aspectRatios;
   const genericImageSize = genericGemini && !declaredImageSizes;
-  const showSize = !aspectRatios && !genericGemini;
+  const showSize = caps.api !== 'cloudflare' && !aspectRatios && !genericGemini;
   const sizeText = showSize
     ? caps.api === 'mai'
       ? `${(model ? capabilitySizeDescription(model, '1024x1024') : null) ?? sizeDescription(caps.api)} Each dimension must be at least 768 pixels; size is text-to-image only and must be omitted with reference images.`
@@ -1058,7 +1058,9 @@ export function buildImageToolParameters(caps: ImageToolCapabilities): TObject {
       ? { markup: Type.Optional(Type.String({ description: 'Transparent annotation PNG over the first input image for markup-guided edits. Requires an edit target and cannot be combined with mask.' })) }
       : {}),
     ...(model?.supportsMask
-      ? { mask: Type.Optional(Type.String({ description: 'Mask image path or public URL for precise editing. Requires at least one image edit target; transparent mask regions are replaced.' })) }
+      ? { mask: Type.Optional(Type.String({ description: caps.api === 'ideogram'
+        ? 'Mask path or URL for Ideogram precise edit. Black marks the area to edit and white the area to keep; requires one image target and keeps that image size.'
+        : 'Mask image path or public URL for precise editing. Requires at least one image edit target; transparent mask regions are replaced.' })) }
       : {}),
     ...(model?.supportsNegativePrompt
       ? { negativePrompt: Type.Optional(Type.String({ description: 'Provider-native description of content to avoid.' })) }

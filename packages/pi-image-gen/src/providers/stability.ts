@@ -22,6 +22,10 @@ import { bearerHeaders, hasProviderAuthentication, setHeaderCaseInsensitive } fr
  * Stability AI /v2beta image generation. Requests are multipart/form-data and
  * this adapter asks for the documented application/json response so images are
  * returned as base64. Async result endpoints are not needed by these services.
+ * The Comfy compatibility route reuses this builder (`provider.id === 'comfy'`)
+ * and adds the documented `samples=1`; its supported route list includes all
+ * three generation paths this adapter calls.
+ * https://comfy.org/stability/
  */
 
 const OUTPUT_MIME: Record<string, string> = {
@@ -65,6 +69,7 @@ export const stabilityAdapter: ImageProviderAdapter = {
     const target = endpoint(provider, remoteModelId);
     const form = new FormData();
     form.append('prompt', params.prompt);
+    if (provider.id === 'comfy') form.append('samples', '1');
     if (target.model) form.append('model', target.model);
     if (params.aspectRatio) form.append('aspect_ratio', params.aspectRatio);
     if (params.negativePrompt) form.append('negative_prompt', params.negativePrompt);

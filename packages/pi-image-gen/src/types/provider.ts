@@ -13,6 +13,8 @@ export type ApiStyle =
   | 'bfl'
   | 'adobe-firefly'
   | 'stability'
+  | 'ideogram'
+  | 'minimax'
   | 'recraft';
 export type CustomApiStyle = Exclude<ApiStyle, 'codex'>;
 

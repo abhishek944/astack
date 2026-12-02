@@ -4,11 +4,12 @@ import type { GenerateImageParams, ImageDimensions, ImageModelCapabilities } fro
 import type { ApiStyle, CustomApiStyle, CustomProviderAuth, ResolvedProvider } from './provider.js';
 
 /**
- * Provider identity is separate from wire format: Azure shares the OpenAI API.
- * Cloudflare is an operator-configured wire shape only; there is no built-in
- * account-specific route, so it is excluded from built-in provider maps.
+ * Provider identity is separate from wire format: Azure shares the OpenAI API
+ * and Comfy deliberately reuses the Stability multipart adapter. Cloudflare is
+ * a built-in route only when the operator supplies the account base URL and AI
+ * Gateway header; it has no usable shared default endpoint.
  */
-export type BuiltInProviderId = Exclude<ApiStyle, 'cloudflare'> | 'azure-openai';
+export type BuiltInProviderId = ApiStyle | 'azure-openai' | 'comfy';
 
 /** User-facing provider route. Authentication paths are intentionally distinct. */
 export type BuiltInProviderRouteId =
@@ -25,6 +26,10 @@ export type BuiltInProviderRouteId =
   | 'bfl-api'
   | 'adobe-firefly-api'
   | 'stability-api'
+  | 'comfy-api'
+  | 'ideogram-api'
+  | 'minimax-api'
+  | 'cloudflare-api'
   | 'recraft-api';
 
 export type CustomImageProvider = {

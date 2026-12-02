@@ -7,8 +7,10 @@ import { cloudflareImageAdapter } from './cloudflare.js';
 import { codexAdapter } from './codex.js';
 import { dashscopeAdapter } from './dashscope.js';
 import { geminiAdapter } from './gemini.js';
+import { ideogramAdapter } from './ideogram.js';
 import { maiAdapter } from './mai.js';
 import { metaAdapter } from './meta.js';
+import { minimaxAdapter } from './minimax.js';
 import { openaiAdapter } from './openai.js';
 import { openrouterAdapter } from './openrouter.js';
 import { recraftAdapter } from './recraft.js';
@@ -27,6 +29,8 @@ const ADAPTERS: Record<ApiStyle, ImageProviderAdapter> = {
   bfl: bflAdapter,
   'adobe-firefly': adobeFireflyAdapter,
   stability: stabilityAdapter,
+  ideogram: ideogramAdapter,
+  minimax: minimaxAdapter,
   recraft: recraftAdapter,
 };
 

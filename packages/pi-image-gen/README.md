@@ -15,9 +15,13 @@ Supported **generation** providers:
 | Meta Model API (Muse Image) | `muse-image-1.0` (aliases `muse-image`, `meta-muse`) | Pi `/login meta` via `pi-meta-oauth`, or `META_API_KEY` |
 | Microsoft MAI (Azure Foundry) | Azure deployment name; MAI-Image-2.5 / Flash / Pro (retiring), MAI-Image-2.6 / Flash, MAI-Image-2.7 / Flash (preview) | `AZURE_MAI_API_KEY` |
 | OpenRouter                     | any (use `openrouter/<vendor>/<id>`)          | `OPENROUTER_API_KEY`  |
-| Black Forest Labs (FLUX.2)     | `flux-2-pro` (alias `flux-2-pro-preview`), `flux-2-flex`, `flux-2-max`, `flux-2-klein-4b`, `flux-2-klein-9b` (alias `flux-2-klein-9b-preview`) | `BFL_API_KEY` |
+| Black Forest Labs (FLUX) | FLUX.2: `flux-2-pro` (alias `flux-2-pro-preview`), `flux-2-flex`, `flux-2-max`, `flux-2-klein-4b`, `flux-2-klein-9b` (alias `flux-2-klein-9b-preview`); FLUX.3: `flux-3-image`, `flux-3-image-klein` | `BFL_API_KEY` |
 | Adobe Firefly Services         | `firefly-image5` (aliases `firefly_image`, `firefly-image`) | Client ID required (`FIREFLY_SERVICES_CLIENT_ID`), plus either `FIREFLY_SERVICES_CLIENT_SECRET` or `FIREFLY_SERVICES_ACCESS_TOKEN` |
-| Stability AI                   | `stable-image-core`, `stable-image-ultra`, `sd3.5-large`, `sd3.5-large-turbo`, `sd3.5-medium` | `STABILITY_API_KEY` |
+| Stability AI                   | `stable-image-core`, `stable-image-ultra`, `sd3.5-large`, `sd3.5-large-turbo`, `sd3.5-medium` — **retiring 2026-12-10** | `STABILITY_API_KEY` |
+| Comfy (Stability compatibility) | The same Stability model ids at `https://stability.comfy.org` | `COMFY_API_KEY` |
+| Ideogram                       | `ideogram-4-6` (generate and precise edit) | `IDEOGRAM_API_KEY` |
+| MiniMax                        | `MiniMax-H3-Image` (aliases `minimax-h3-image`, `minimax-h3`), `MiniMax-H3-Image-Highspeed` (alias `minimax-h3-image-highspeed`) | `MINIMAX_API_KEY` |
+| Cloudflare Workers AI          | `@cf/black-forest-labs/flux-1-schnell` (alias `cf-flux-1-schnell`); requires an account `/ai/run` base URL and `cf-aig-gateway-id` header | `CLOUDFLARE_API_TOKEN` |
 | Recraft                        | `recraftv4_1*`, `recraftv4*`, `recraftv3`/`recraftv3_vector`, `recraftv2`/`recraftv2_vector` (raster and native SVG) | `RECRAFT_API_TOKEN` |
 | Custom providers               | whatever you declare in settings              | (your choice, via `$VAR`) |
 
@@ -35,14 +39,18 @@ Upstream API docs (handy when debugging gateway behavior or adding new models):
 - OpenRouter image API — [generation guide](https://openrouter.ai/docs/guides/overview/multimodal/image-generation), [API reference](https://openrouter.ai/docs/api/api-reference/images/generate-an-image), [changelog](https://openrouter.ai/docs/changelog)
 - Cloudflare AI Gateway — [REST API](https://developers.cloudflare.com/ai-gateway/usage/rest-api/), [authentication](https://developers.cloudflare.com/ai-gateway/configuration/authentication/), [FLUX.1 schnell model contract](https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/)
 - LiteLLM — [supported endpoints](https://docs.litellm.ai/docs/supported_endpoints), [image generations](https://docs.litellm.ai/docs/image_generation)
-- Black Forest Labs FLUX.2 — [integration guide](https://docs.bfl.ml/api_integration/integration_guidelines), [text-to-image](https://docs.bfl.ml/flux_2/flux2_text_to_image), [image editing](https://docs.bfl.ml/flux_2/flux2_image_editing), [get result](https://docs.bfl.ml/api-reference/utility/get-result)
+- Black Forest Labs FLUX — [FLUX.2 integration guide](https://docs.bfl.ml/api_integration/integration_guidelines), [FLUX.3 Image](https://docs.bfl.ai/api-reference/utility/generate-an-image-with-flux-3), [FLUX.3 Image Klein](https://docs.bfl.ai/api-reference/utility/generate-an-image-with-flux-3-klein), [release notes](https://docs.bfl.ai/release-notes), [get result](https://docs.bfl.ai/api-reference/utility/get-result)
 - Adobe Firefly Image5 — [feature guide](https://developer.adobe.com/firefly-services/docs/firefly-api/guides/how-tos/cm-generate-image/feature-guide), [authentication](https://developer.adobe.com/firefly-services/docs/firefly-api/getting-started/), [async APIs](https://developer.adobe.com/firefly-services/docs/firefly-api/guides/how-tos/using-async-apis)
-- Stability AI — [API reference](https://docs.stability.ai/api-reference), [Stable Image Core](https://docs.stability.ai/api-reference/generate/stable-image-core), [Stable Diffusion 3.5](https://docs.stability.ai/api-reference/generate/stable-diffusion-35)
+- Stability AI — [API reference](https://docs.stability.ai/api-reference), [Stable Image Core](https://docs.stability.ai/api-reference/generate/stable-image-core), [Stable Diffusion 3.5](https://docs.stability.ai/api-reference/generate/stable-diffusion-35), [Comfy transition notice](https://kb.stability.ai/knowledge-base/transitioning-stability-ai-image-3d-api-endpoints-to-comfyui)
+- Comfy Stability compatibility — [migration and supported routes](https://comfy.org/stability/), [API key guide](https://docs.comfy.org/development/api-development/getting-an-api-key)
+- Ideogram 4.6 — [generate](https://developer.ideogram.ai/v2/api-reference/images/generate/ideogram-4-6), [precise edit](https://developer.ideogram.ai/v2/api-reference/images/precise-edit/ideogram-4-6), [poll a generation](https://developer.ideogram.ai/v2/api-reference/generations/get-generation), [model comparison](https://developer.ideogram.ai/v2/ideogram-api/models)
+- MiniMax H3-Image — [text-to-image](https://platform.minimax.io/docs/api-reference/image-generation-h3-generations), [image edit](https://platform.minimax.io/docs/api-reference/image-generation-h3-edits), [image guide](https://platform.minimax.io/docs/guides/image-generation)
+- Cloudflare Workers AI — [model catalog](https://developers.cloudflare.com/workers-ai/models/), [FLUX.1 schnell contract](https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/), [AI Gateway REST API](https://developers.cloudflare.com/ai-gateway/usage/rest-api/)
 - Recraft — [agent API reference](https://www.recraft.ai/docs/api-reference/agents.md), [OpenAPI](https://www.recraft.ai/docs/api-reference/openapi.json)
 - Alibaba Wan 2.7 and Z-Image — [Wan API reference](https://www.alibabacloud.com/help/en/model-studio/wan-image-generation-and-editing-api-reference), [Z-Image API reference](https://www.alibabacloud.com/help/en/model-studio/z-image-api-reference)
 - OpenAI model lifecycle — [deprecations](https://developers.openai.com/api/docs/deprecations.md)
 
-`/image-gen list` annotates models with provider-published lifecycle dates and replacements. Deprecated models stay selectable for existing configurations; already-shutdown ids are removed (for example Azure `gpt-image-1`).
+`/image-gen list` annotates models with provider-published lifecycle dates and replacements. Deprecated models stay selectable for existing configurations; already-shutdown ids are removed (for example Azure `gpt-image-1`). Stability's image and 3D API endpoints transition to Comfy on **2026-12-10**: the `stability-api` entries are marked `retiring` and keep working with an existing Stability key until that date. Add a Comfy key and switch with `/image-gen use comfy-api stable-image-core` (or any of the same five model ids); Stability credits do not transfer to Comfy.
 
 Built-in API-key routes read `providers.<id>.apiKey` in local `settings.json` first, then fall back to the environment variables shown above; they do not read keys saved by Pi's general `/login` flow. Subscription routes are separate: Meta can use a Pi credential created by the [`pi-meta-oauth`](https://github.com/BlockedPath/pi-meta-oauth) package, while Codex uses Pi's ChatGPT Plus/Pro login. Meta API billing also accepts `META_API_KEY`; legacy `MODEL_API_KEY` remains accepted.
 
@@ -485,13 +493,16 @@ Since OpenRouter's 2026-11-19 response change, inline `b64_json` is optional and
 
 ### 7. Additional direct providers
 
-Built-in routes `bfl-api`, `adobe-firefly-api`, `stability-api`, and `recraft-api` use their providers' native contracts. FLUX.2 and Firefly submit async jobs and poll the URL returned by the submit response. Stability uses documented multipart `/v2beta` endpoints. Recraft uses its dedicated JSON REST API for generation, native SVG models, image-to-image, inpaint, outpaint, background operations, vectorization, and processing tools.
+Built-in routes `bfl-api`, `adobe-firefly-api`, `stability-api`, `comfy-api`, `ideogram-api`, `minimax-api`, `cloudflare-api`, and `recraft-api` use their providers' native contracts. FLUX, Firefly, and Ideogram async jobs poll the URL or generation id returned by the submit response. Stability uses documented multipart `/v2beta` endpoints; Comfy reuses that multipart builder at `https://stability.comfy.org` with the same three generation paths and Bearer auth. Ideogram uses multipart generate/precise-edit and `Api-Key`; a mask routes to precise edit, which forbids `size`. MiniMax uses synchronous JSON generations/edits. Cloudflare uses the account-scoped Workers AI REST path. Recraft uses its dedicated JSON REST API for generation, native SVG models, image-to-image, inpaint, outpaint, background operations, vectorization, and processing tools.
 
 ```sh
 export BFL_API_KEY=...
 export FIREFLY_SERVICES_CLIENT_ID=...
 export FIREFLY_SERVICES_CLIENT_SECRET=... # or FIREFLY_SERVICES_ACCESS_TOKEN
 export STABILITY_API_KEY=...
+export COMFY_API_KEY=...
+export IDEOGRAM_API_KEY=...
+export MINIMAX_API_KEY=...
 export RECRAFT_API_TOKEN=...
 ```
 
@@ -501,7 +512,9 @@ export RECRAFT_API_TOKEN=...
 
 Gemini 2.1 / 3.1 Flash models additionally expose `thinkingLevel`, `includeThoughts`, `searchGrounding`, and `imageSearchGrounding` through `generateContent`. Thought parts are skipped when saving; only the final image is stored. Alibaba `wan2.7-image-pro` and `wan2.7-image` expose verified tier/pixel sizes, `seed`, `watermark`, `thinkingMode`, optional `asyncMode`, and `sequentialMaxImages`; `z-image-turbo` is text-to-image only. Recraft controls such as `operation`, `styleId`, `styleReferenceUrls`, `textLayout`, `colorControls`, and `strength` appear only for models whose official contract supports them.
 
-Firefly always requires the client id (`x-api-key`); supply either the client secret for IMS token exchange or an already acquired access token. A custom provider using `api: "adobe-firefly"` can carry the same credentials through `apiKey`, `apiSecret`, and `accessToken`. For FLUX.2 editing, pass public image URLs: the direct API documents URL references and has no local upload endpoint in the verified contract. Firefly uploads local reference bytes through its documented storage endpoint.
+FLUX.3 Image accepts width/height or a resolution tier (`768sq`, `1k`, `1.5k`, `2k`, `4k`, plus `match_input` on `flux-3-image`); FLUX.3 Klein additionally exposes `seed` and `png`/`jpeg` output. Both take up to ten reference URLs through `images`, and edits with references are capped at 4MP by the provider. FLUX.2 keeps its `input_image` contract. Ideogram 4.6 exposes `size` (`auto`, `auto_2k`, `auto_4k`, `source`, or exact `WIDTHxHEIGHT`), `background`, `seed`, `promptEnhance`, `mask`, and `asyncMode`; a mask switches to precise edit, which keeps the first image's size and therefore rejects `size`. MiniMax exposes `aspectRatio` plus `imageSize` (`1K`/`2K`/`4K`) instead of a pixel-size field, accepts up to 16 reference images on edits, and supports `png`/`jpeg`/`webp`.
+
+Firefly always requires the client id (`x-api-key`); supply either the client secret for IMS token exchange or an already acquired access token. A custom provider using `api: "adobe-firefly"` can carry the same credentials through `apiKey`, `apiSecret`, and `accessToken`. For FLUX.2 and FLUX.3 editing, pass public image URLs: the direct APIs document URL references and have no local upload endpoint in the verified contract. Firefly uploads local reference bytes through its documented storage endpoint. Ideogram and MiniMax accept local reference bytes through multipart or data URIs.
 
 ## Azure OpenAI image deployments
 
@@ -600,10 +613,10 @@ Each custom provider declares:
 
 | Field      | Required | Notes                                                                                |
 | ---------- | -------- | ------------------------------------------------------------------------------------ |
-| `api` | yes      | One of `openai`, `gemini`, `dashscope`, `openrouter`, `cloudflare`, `ark`, `meta`, `mai`, `bfl`, `adobe-firefly`, `stability`, `recraft`. Picks the image-API wire shape. |
+| `api` | yes      | One of `openai`, `gemini`, `dashscope`, `openrouter`, `cloudflare`, `ark`, `meta`, `mai`, `bfl`, `adobe-firefly`, `stability`, `ideogram`, `minimax`, `recraft`. Picks the image-API wire shape. |
 | `baseUrl`  | no       | API endpoint URL; defaults to the selected `api` adapter's built-in endpoint when omitted, except `mai`, which requires a resource-specific URL. Environment interpolation follows the settings-file rules above. |
 | `apiKey`   | usually  | Credential string. `$VAR` syntax supported. Required for `bearer` and `header` authentication. |
-| `auth`     | no       | `{ "type": "bearer" }`, `{ "type": "header", "header": "x-api-key" }`, or explicit `{ "type": "none" }`. Omission preserves the adapter's legacy default (Gemini uses `x-goog-api-key`, MAI uses `api-key`; the others use bearer). |
+| `auth`     | no       | `{ "type": "bearer" }`, `{ "type": "header", "header": "x-api-key" }`, or explicit `{ "type": "none" }`. Omission preserves the adapter's legacy default (Gemini uses `x-goog-api-key`, MAI uses `api-key`, Ideogram uses `Api-Key`; the others use bearer). |
 | `name`     | no       | Display name shown in `/image-gen list`.                                             |
 | `headers`  | no       | Extra headers merged into every request.                                             |
 | `models`   | no       | Optional model id/alias list. Omit to make this a **catch-all** — the provider will accept any unknown model id (passed through as the remote id). Provide a list only when you want aliases or want to route specific ids elsewhere. Each entry is a string or `{ id, alias?, name?, capabilities? }`. |
@@ -632,7 +645,7 @@ A custom model whose `id` names a built-in model **inherits that model's capabil
 }
 ```
 
-> Note: pi.dev custom providers also have an `api` field, but its values (`openai-completions`, `anthropic-messages`, …) are LLM streaming formats that don't apply to image generation. The values here (`openai`, `gemini`, `dashscope`, `openrouter`, `cloudflare`, `ark`, `meta`, `mai`, `bfl`, `adobe-firefly`, `stability`, `recraft`) are image-API wire shapes — same field name, different namespace.
+> Note: pi.dev custom providers also have an `api` field, but its values (`openai-completions`, `anthropic-messages`, …) are LLM streaming formats that don't apply to image generation. The values here (`openai`, `gemini`, `dashscope`, `openrouter`, `cloudflare`, `ark`, `meta`, `mai`, `bfl`, `adobe-firefly`, `stability`, `ideogram`, `minimax`, `recraft`) are image-API wire shapes — same field name, different namespace.
 
 ### Example: self-hosted Stable Diffusion (OpenAI-compatible)
 
@@ -679,6 +692,22 @@ The agent calls `image_generate({prompt: ...})`; the extension sees `defaultMode
 ### Example: Cloudflare Workers AI REST image generation
 
 The `cloudflare` wire shape uses Cloudflare's documented REST model-in-path endpoint. It posts `{ prompt }` to `POST /accounts/{account_id}/ai/run/{model}`, sends the Cloudflare API token as a bearer credential, requires `cf-aig-gateway-id` for Workers AI, and reads the documented base64 `image` from the REST API's `{ result: { image } }` envelope (the raw model output `{ image }` is also accepted). `baseUrl` must include the account path and end in `/ai/run`. Only text prompts and an optional `seed` are sent. `size`, `quality`, `aspectRatio` and `imageSize` are rejected before dispatch instead of being silently dropped or recorded as effective; image edits and output-format knobs are not claimed. The separate local `resize` option still runs after generation.
+
+The built-in `cloudflare-api` route uses the same adapter and catalog entry for `@cf/black-forest-labs/flux-1-schnell`. Because Workers AI is account-scoped, it has no usable shared default URL: set `providers.cloudflare.baseUrl` and the gateway header, then use `/image-gen use cloudflare-api @cf/black-forest-labs/flux-1-schnell`. FLUX.2 klein/dev are not catalogued because they require multipart bodies this JSON adapter cannot send, and the Leonardo models document width/height/guidance controls this adapter does not forward.
+
+```json
+{
+  "pi-image-gen": {
+    "providers": {
+      "cloudflare": {
+        "baseUrl": "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/run",
+        "apiKey": "${CLOUDFLARE_API_TOKEN}",
+        "headers": { "cf-aig-gateway-id": "${CLOUDFLARE_AI_GATEWAY_ID}" }
+      }
+    }
+  }
+}
+```
 
 ```json
 {
@@ -896,10 +925,12 @@ Legacy `metadata.usage` retains top-level numeric counters, and legacy numeric `
   - **GPT Image 2.5 Flare/Sunburst**: the same arbitrary `"<w>x<h>"` range as GPT Image 2 (multiples of 16, ratio 1:3–3:1, 655,360–8,294,400 px, longest edge ≤ 3840), plus `"auto"`. The standard recommended sizes remain `1024x1024`, `1536x1024`, and `1024x1536`; resolutions above `2560x1440` are experimental.
   - **GPT Image 2.6 Flare/Sunburst**: the same arbitrary `"<w>x<h>"` range as 2.5 plus `"auto"`. For GIF output, `size` describes each frame and the combined frame/dimension/`n` budget must fit the model's limit; reduce `frameCount`, the frame dimensions, or `n` when the provider reports the request is too large.
   - **Meta Muse Image**: passed through the Responses API's `image_generation` tool; official cookbook examples include `1024x1024`, `1536x1024`, and `1024x1536`, but the field remains free-form for provider validation.
+  - **FLUX.3** (`flux-3-image`, `flux-3-image-klein`): `"<w>x<h>"` within the documented 256–6256 px (Klein 64–6256) / 16.8MP window, or a tier token (`768sq`, `1k`, `1.5k`, `2k`, `4k`; `flux-3-image` also accepts `match_input`).
+  - **Ideogram 4.6**: `auto`, `auto_2k`, `auto_4k`, `source`, or an exact `WIDTHxHEIGHT` (multiples of 32, 256–8192 px, at most 4096×4096, ratio ≤ 6:1). A mask forces precise-edit output size, so `size` is rejected with `mask`.
   - Omit `size` to use the model's own default (qwen-image-3.0 auto-picks from the prompt).
-- `aspectRatio` / `imageSize` replace `size` for **Gemini** models (they have no pixel-size knob): `aspectRatio` is an enum from the model's vocabulary (10–14 values), `imageSize` an enum of the model's tiers. Gemini 3 Pro and Nano Banana 2.1 expose `1K`/`2K`/`4K`; Gemini 3.1 Flash also exposes the verified REST literal `512`. The field is hidden for fixed-resolution models: Gemini 3.1 Flash Lite is fixed at `1K`, and Gemini 2.5 Flash has no tier control.
-- `n` is model-specific and carries the model's documented ceiling in its description (Qwen 6, GPT Image 2/2.5/2.6 10). The extension enforces a universal maximum of 10 outputs per call. SVG output requires `n: 1`; GIF output may use `n` greater than 1 to request several animations, subject to the provider's total pixel budget. It is **hidden for Codex, Seedream, and Meta Muse Image** — those routes expose no count knob here, and direct callers are rejected if they request more than one output.
-- `image` spells out the active model's documented reference-image contract in its description (formats, max count, per-image byte ceiling, dimension advice): qwen documents ≤ 3 images (JPG/JPEG/PNG/BMP/TIFF/WEBP/GIF, ≤ 10MB each), Seedream ≤ 10–14 (incl. HEIC/HEIF, ≤ 30MB), OpenAI API gpt-image-2 ≤ 16 (png/webp/jpg, ≤ 50MB), Codex ≤ 5 (PNG/WEBP/JPEG, ≤ 20MB), Gemini ≤ 3–14 (≤ 20MB), Meta Muse Image labels the extension's own recognized formats (PNG/JPEG/GIF/WEBP/BMP/TIFF/HEIC/HEIF) because the cookbook does not publish an exhaustive input contract. Provider-documented contracts remain advisory; the extension-wide 16-reference, 20MB-per-input, and 128MB-combined safety ceilings are enforced locally, and providers may enforce stricter rules.
+- `aspectRatio` / `imageSize` replace `size` for **Gemini** and **MiniMax H3-Image** models (they have no pixel-size knob): `aspectRatio` is an enum from the model's vocabulary, `imageSize` an enum of the model's tiers. Gemini 3 Pro and Nano Banana 2.1 expose `1K`/`2K`/`4K`; Gemini 3.1 Flash also exposes the verified REST literal `512`. MiniMax exposes `1K`/`2K`/`4K` and is sent as `aspect_ratio` plus `area`. The field is hidden for fixed-resolution models: Gemini 3.1 Flash Lite is fixed at `1K`, and Gemini 2.5 Flash has no tier control.
+- `n` is model-specific and carries the model's documented ceiling in its description (Qwen 6, GPT Image 2/2.5/2.6 10, Ideogram 8, MiniMax 10). The extension enforces a universal maximum of 10 outputs per call. SVG output requires `n: 1`; GIF output may use `n` greater than 1 to request several animations, subject to the provider's total pixel budget. It is **hidden for Codex, Seedream, and Meta Muse Image** — those routes expose no count knob here, and direct callers are rejected if they request more than one output.
+- `image` spells out the active model's documented reference-image contract in its description (formats, max count, per-image byte ceiling, dimension advice): qwen documents ≤ 3 images (JPG/JPEG/PNG/BMP/TIFF/WEBP/GIF, ≤ 10MB each), Seedream ≤ 10–14 (incl. HEIC/HEIF, ≤ 30MB), OpenAI API gpt-image-2 ≤ 16 (png/webp/jpg, ≤ 50MB), Codex ≤ 5 (PNG/WEBP/JPEG, ≤ 20MB), Gemini ≤ 3–14 (≤ 20MB), Ideogram ≤ 5 (JPEG/PNG/WEBP, ≤ 25MB), FLUX.3 ≤ 10 public URLs (PNG/JPEG/WEBP), MiniMax ≤ 16 (JPG/JPEG/PNG/WEBP/HEIC/HEIF), Meta Muse Image labels the extension's own recognized formats (PNG/JPEG/GIF/WEBP/BMP/TIFF/HEIC/HEIF) because the cookbook does not publish an exhaustive input contract. Provider-documented contracts remain advisory; the extension-wide 16-reference, 20MB-per-input, and 128MB-combined safety ceilings are enforced locally, and providers may enforce stricter rules.
 - `quality` appears **only** for a **built-in gpt-image** route — the built-in OpenAI provider on `gpt-image-*`, or an OpenRouter route whose model id is gpt-image (e.g. `openrouter/openai/gpt-image-2`). GPT Image 2, GPT Image 2.6, and the verified Codex route use `low`/`medium`/`high`/`auto`; GPT Image 2.5 Flare and Sunburst additionally expose `xhigh` and `max` (the API reference documents those two values only for 2.5). It is **omitted from the schema entirely** for:
   - Gemini, DashScope/Qwen, Ark/Seedream, and Meta Muse Image — their image APIs have no `quality` field (Seedream varies quality by `size` resolution tier instead);
   - **non-gpt-image routes** on the OpenAI/OpenRouter wire — e.g. built-in `openai/dall-e-3` (which uses `standard`/`hd`) or an OpenRouter route to a non-OpenAI model like Seedream — because the enum above is gpt-image's vocabulary, not the wire format's; and
@@ -979,6 +1010,10 @@ Provider behavior:
 | Volcengine Ark (Seedream) | `POST /api/v3/images/generations` with an `image` array in the JSON body. Supports multi-image; no separate edits endpoint. |
 | Meta Muse Image (`muse-image-1.0`) | Built-in route: `POST /v1/images/edits` with OpenAI-compatible multipart images. Custom `api: meta` providers use `POST /v1/responses` with `input_image` content parts. |
 | OpenRouter | `POST /api/v1/images` with `input_references` JSON. Supports multi-image. |
+| Black Forest Labs (`flux-2-*`, `flux-3-*`) | `POST /v1/{model}` with public image URLs: FLUX.2 uses `input_image`/`input_image_N`; FLUX.3 uses an `images` array. No local upload endpoint; polls the returned task. |
+| Stability (`stable-image-*`, `sd3.5-*`) and Comfy | Stability `/v2beta/stable-image/generate/sd3` multipart with `mode=image-to-image`, `image`, and `strength` (SD3.5 only). Comfy uses the same request at `stability.comfy.org`. |
+| Ideogram 4.6 | Multipart `generate` with up to five source images, or `precise-edit` with one target plus up to four references. A mask selects precise edit and keeps the target size. |
+| MiniMax H3-Image | `POST /v1/images/edits` with one to sixteen reference images as `images[].image_url` data URIs; masked edits and transparent backgrounds are not supported. |
 
 There is intentionally no `model` parameter on the tool. The primary route comes from `default` (or legacy `defaultProvider`/`defaultModel`); configured fallbacks are the only automatic alternatives.
 

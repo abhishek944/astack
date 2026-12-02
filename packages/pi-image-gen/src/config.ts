@@ -273,6 +273,8 @@ function buildBuiltInProvider(
     name: PROVIDER_DISPLAY_NAME[id],
     builtIn: true,
   };
+  // Ideogram's documented credential header is `Api-Key`, not bearer.
+  if (id === 'ideogram') provider.customAuth = { type: 'header', header: 'Api-Key' };
   if (apiKey) provider.apiKey = apiKey;
   if (apiSecret) provider.apiSecret = apiSecret;
   if (accessToken) provider.accessToken = accessToken;
@@ -535,6 +537,10 @@ const BUILT_IN_ROUTES: Array<{
   { id: 'bfl-api', label: 'Black Forest Labs API', providerId: 'bfl', authentication: 'api-key' },
   { id: 'adobe-firefly-api', label: 'Adobe Firefly Services API', providerId: 'adobe-firefly', authentication: 'api-key' },
   { id: 'stability-api', label: 'Stability AI API', providerId: 'stability', authentication: 'api-key' },
+  { id: 'comfy-api', label: 'Comfy (Stability compatibility) API', providerId: 'comfy', authentication: 'api-key' },
+  { id: 'ideogram-api', label: 'Ideogram API', providerId: 'ideogram', authentication: 'api-key' },
+  { id: 'minimax-api', label: 'MiniMax API', providerId: 'minimax', authentication: 'api-key' },
+  { id: 'cloudflare-api', label: 'Cloudflare Workers AI API', providerId: 'cloudflare', authentication: 'api-key' },
   { id: 'recraft-api', label: 'Recraft API', providerId: 'recraft', authentication: 'api-key' },
 ];
 
@@ -550,6 +556,10 @@ const LEGACY_ROUTE_ALIASES: Partial<Record<BuiltInProviderId, BuiltInProviderRou
   bfl: 'bfl-api',
   'adobe-firefly': 'adobe-firefly-api',
   stability: 'stability-api',
+  comfy: 'comfy-api',
+  ideogram: 'ideogram-api',
+  minimax: 'minimax-api',
+  cloudflare: 'cloudflare-api',
   recraft: 'recraft-api',
 };
 
@@ -807,6 +817,10 @@ export function listConfiguredProviders(settings: ImageGenSettings): ConfiguredP
     'bfl',
     'adobe-firefly',
     'stability',
+    'comfy',
+    'ideogram',
+    'minimax',
+    'cloudflare',
     'recraft',
   ] as BuiltInProviderId[]) {
     const provider = buildBuiltInProvider(id, settings);
@@ -923,6 +937,8 @@ function isCustomApiStyle(value: unknown): value is CustomApiStyle {
     value === 'bfl' ||
     value === 'adobe-firefly' ||
     value === 'stability' ||
+    value === 'ideogram' ||
+    value === 'minimax' ||
     value === 'recraft'
   );
 }
@@ -941,6 +957,10 @@ function isBuiltInProviderId(value: string): value is BuiltInProviderId {
     value === 'bfl' ||
     value === 'adobe-firefly' ||
     value === 'stability' ||
+    value === 'comfy' ||
+    value === 'ideogram' ||
+    value === 'minimax' ||
+    value === 'cloudflare' ||
     value === 'recraft'
   );
 }

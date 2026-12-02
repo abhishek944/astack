@@ -86,6 +86,42 @@ const RECRAFT_RATIOS = ['1:1', '2:1', '1:2', '3:2', '2:3', '4:3', '3:4', '5:4', 
 const STABILITY_RATIOS = ['21:9', '16:9', '3:2', '5:4', '1:1', '4:5', '2:3', '9:16', '9:21'];
 
 /**
+ * Stability AI /v2beta image services, shared verbatim by the Comfy
+ * compatibility route. The adapter only calls the three documented generation
+ * endpoints; Comfy explicitly supports all three at `stability.comfy.org`.
+ * https://comfy.org/stability/
+ */
+const STABILITY_IMAGE_MODELS: Array<{ id: string; capabilities: ImageModelCapabilities }> = [
+  ...(['stable-image-core', 'stable-image-ultra'] as const).map((id) => ({
+    id,
+    capabilities: {
+      aspectRatios: STABILITY_RATIOS,
+      outputFormats: ['png', 'jpeg', 'webp'] as Array<'png' | 'jpeg' | 'webp'>,
+      supportsNegativePrompt: true,
+      supportsSeed: true,
+      nMax: 1,
+      maxReferenceImages: 0,
+      inputFormats: [] as string[],
+      inputMaxBytes: 10 * MB,
+    },
+  })),
+  ...(['sd3.5-large', 'sd3.5-large-turbo', 'sd3.5-medium'] as const).map((id) => ({
+    id,
+    capabilities: {
+      aspectRatios: STABILITY_RATIOS,
+      outputFormats: ['png', 'jpeg', 'webp'] as Array<'png' | 'jpeg' | 'webp'>,
+      supportsNegativePrompt: true,
+      supportsSeed: true,
+      supportsStrength: true,
+      nMax: 1,
+      maxReferenceImages: 1,
+      inputFormats: ['JPEG', 'PNG', 'WEBP'],
+      inputMaxBytes: 10 * MB,
+    },
+  })),
+];
+
+/**
  * Capability values reflect official provider docs reviewed 2026-11-20; each
  * family's source URLs are cited beside its entries. No live generation calls
  * were made:
@@ -646,6 +682,58 @@ export const BUILT_IN_MODELS: BuiltInModelEntry[] = [
     },
   })),
 
+  // Black Forest Labs FLUX.3 direct API. FLUX 3 Image uses `images` (URLs or
+  // base64) instead of FLUX.2's `input_image`, accepts width/height or a
+  // resolution tier, and does not document seed/output_format. FLUX 3 Image
+  // Klein adds seed and jpeg/png output. Both submit a task and return a
+  // polling_url, as FLUX.2 does.
+  // https://docs.bfl.ai/api-reference/utility/generate-an-image-with-flux-3
+  // https://docs.bfl.ai/api-reference/utility/generate-an-image-with-flux-3-klein
+  {
+    id: 'flux-3-image',
+    provider: 'bfl',
+    capabilities: {
+      sizeRange: {
+        separator: 'x',
+        tiers: ['768sq', '1k', '1.5k', '2k', '4k', 'match_input'],
+        minArea: 256 * 256,
+        maxArea: 16_822_272,
+        minRatio: 1 / 8,
+        maxRatio: 8,
+        maxEdge: 6256,
+      },
+      nMax: 1,
+      maxReferenceImages: 10,
+      inputFormats: ['PNG', 'JPEG', 'WEBP'],
+      inputMaxBytes: 20 * MB,
+      referenceLimitsSource: 'extension',
+      inputDimAdvice: 'width/height are 256–6256 px; with reference images the output total is capped at 4MP',
+    },
+  },
+  {
+    id: 'flux-3-image-klein',
+    provider: 'bfl',
+    capabilities: {
+      sizeRange: {
+        separator: 'x',
+        tiers: ['768sq', '1k', '1.5k', '2k', '4k'],
+        minArea: 64 * 64,
+        maxArea: 16_822_272,
+        minRatio: 1 / 8,
+        maxRatio: 8,
+        maxEdge: 6256,
+      },
+      outputFormats: ['jpeg', 'png'] as Array<'jpeg' | 'png'>,
+      supportsSeed: true,
+      nMax: 1,
+      maxReferenceImages: 10,
+      inputFormats: ['PNG', 'JPEG', 'WEBP'],
+      inputMaxBytes: 20 * MB,
+      referenceLimitsSource: 'extension',
+      inputDimAdvice: 'width/height are 64–6256 px',
+    },
+  },
+
   // Adobe Firefly Image5. The verified v4 endpoint selects Image5 with the
   // required x-model-version header and uses IMS client-credentials auth.
   // https://developer.adobe.com/firefly-services/docs/firefly-api/
@@ -666,38 +754,118 @@ export const BUILT_IN_MODELS: BuiltInModelEntry[] = [
     },
   },
 
-  // Stability AI /v2beta image services. Multipart requests accept `image/*`
-  // or JSON base64 responses; this adapter uses the documented JSON form.
-  // https://docs.stability.ai/api-reference
-  ...(['stable-image-core', 'stable-image-ultra'] as const).map((id) => ({
-    id,
+  // Stability AI /v2beta image services. Stability transitions every Image
+  // and 3D API endpoint to Comfy on 2026-12-10; the existing Stability route
+  // stays selectable (existing keys keep working until the cutoff) and carries
+  // the published retirement date and migration target.
+  // https://kb.stability.ai/knowledge-base/transitioning-stability-ai-image-3d-api-endpoints-to-comfyui
+  ...STABILITY_IMAGE_MODELS.map((model) => ({
+    id: model.id,
     provider: 'stability' as const,
+    lifecycle: {
+      status: 'retiring' as const,
+      effective: '2026-12-10',
+      replacement: `the comfy provider (comfy-api) with the same model id and a Comfy API key`,
+      source: 'https://kb.stability.ai/knowledge-base/transitioning-stability-ai-image-3d-api-endpoints-to-comfyui',
+    },
+    capabilities: model.capabilities,
+  })),
+
+  // Comfy's Stability compatibility route. It is a distinct provider so an
+  // existing STABILITY_API_KEY is never silently sent to Comfy (which would
+  // return a confusing 401). The adapter reuses the Stability multipart
+  // builder; it only calls /v2beta/stable-image/generate/{core,ultra,sd3},
+  // which Comfy lists as supported with Bearer auth and samples=1.
+  // https://comfy.org/stability/
+  ...STABILITY_IMAGE_MODELS.map((model) => ({
+    id: model.id,
+    provider: 'comfy' as const,
+    remoteId: model.id,
+    capabilities: model.capabilities,
+  })),
+
+  // Ideogram 4.6. Multipart generate and precise-edit endpoints; up to five
+  // source images (four references after the edited image), mask, auto/2K/4K/
+  // source/exact sizes, transparent output, sync or async generation_id polling.
+  // https://developer.ideogram.ai/v2/api-reference/images/generate/ideogram-4-6
+  // https://developer.ideogram.ai/v2/api-reference/images/precise-edit/ideogram-4-6
+  {
+    id: 'ideogram-4-6',
+    provider: 'ideogram',
     capabilities: {
-      aspectRatios: STABILITY_RATIOS,
+      sizeRange: {
+        separator: 'x',
+        tiers: ['auto_2k', 'auto_4k', 'source'],
+        minArea: 256 * 256,
+        maxArea: 4096 * 4096,
+        minRatio: 1 / 6,
+        maxRatio: 6,
+        divisibleBy: 32,
+        maxEdge: 8192,
+        allowAuto: true,
+      },
+      backgroundValues: ['auto', 'transparent', 'opaque'] as Array<'auto' | 'transparent' | 'opaque'>,
+      supportsSeed: true,
+      supportsMask: true,
+      supportsPromptEnhance: true,
+      supportsAsyncMode: true,
+      nMax: 8,
+      nMaxSource: 'provider',
+      maxReferenceImages: 5,
+      inputFormats: ['JPEG', 'PNG', 'WEBP'],
+      inputMaxBytes: 25 * MB,
+      referenceLimitsSource: 'provider',
+      inputDimAdvice: 'generation sources are ≤25MB each; the precise-edit target is ≤50MB and ≤67,108,864 pixels',
+    },
+  },
+
+  // MiniMax H3-Image. Synchronous JSON image generations/edits (optional SSE is
+  // not used), size via aspect_ratio + area tier, up to 16 reference images,
+  // output png/jpeg/webp. Masked edits and transparent backgrounds are not
+  // supported by the documented contract.
+  // https://platform.minimax.io/docs/api-reference/image-generation-h3-generations
+  // https://platform.minimax.io/docs/api-reference/image-generation-h3-edits
+  ...(['MiniMax-H3-Image', 'MiniMax-H3-Image-Highspeed'] as const).map((id) => ({
+    id,
+    ...(id === 'MiniMax-H3-Image'
+      ? { aliases: ['minimax-h3-image', 'minimax-h3'] }
+      : { aliases: ['minimax-h3-image-highspeed'] }),
+    provider: 'minimax' as const,
+    capabilities: {
+      aspectRatios: ['auto', '1:1', '4:3', '3:4', '16:9', '9:16', '3:2', '2:3', '21:9', '9:21', '3:1', '1:3'],
+      imageSizes: ['1K', '2K', '4K'],
       outputFormats: ['png', 'jpeg', 'webp'] as Array<'png' | 'jpeg' | 'webp'>,
-      supportsNegativePrompt: true,
+      nMax: 10,
+      nMaxSource: 'provider' as const,
+      maxReferenceImages: 16,
+      inputFormats: ['JPG', 'JPEG', 'PNG', 'WEBP', 'HEIC', 'HEIF'],
+      inputMaxBytes: 64 * MB,
+      referenceLimitsSource: 'provider' as const,
+      inputDimAdvice: 'each reference is 128–8192 px with an aspect ratio at most 4:1; the request body is ≤64MB',
+    },
+  })),
+
+  // Cloudflare Workers AI text-to-image. The existing REST adapter forwards
+  // only prompt and seed and reads the documented base64 `image`; FLUX.1
+  // schnell is the verified catalog model with exactly that schema. FLUX.2
+  // klein/dev take multipart bodies that AI Gateway cannot route, and the
+  // Leonardo models document width/height/guidance knobs this adapter does not
+  // forward, so they are not claimed here.
+  // https://developers.cloudflare.com/workers-ai/models/flux-1-schnell/
+  {
+    id: '@cf/black-forest-labs/flux-1-schnell',
+    aliases: ['cf-flux-1-schnell'],
+    provider: 'cloudflare',
+    capabilities: {
       supportsSeed: true,
       nMax: 1,
+      nMaxSource: 'provider',
       maxReferenceImages: 0,
       inputFormats: [] as string[],
       inputMaxBytes: 10 * MB,
+      referenceLimitsSource: 'provider',
     },
-  })),
-  ...(['sd3.5-large', 'sd3.5-large-turbo', 'sd3.5-medium'] as const).map((id) => ({
-    id,
-    provider: 'stability' as const,
-    capabilities: {
-      aspectRatios: STABILITY_RATIOS,
-      outputFormats: ['png', 'jpeg', 'webp'] as Array<'png' | 'jpeg' | 'webp'>,
-      supportsNegativePrompt: true,
-      supportsSeed: true,
-      supportsStrength: true,
-      nMax: 1,
-      maxReferenceImages: 1,
-      inputFormats: ['JPEG', 'PNG', 'WEBP'],
-      inputMaxBytes: 10 * MB,
-    },
-  })),
+  },
 
   // Alibaba Model Studio Wan 2.7 and Z-Image. Both use the DashScope
   // multimodal-generation request envelope; Wan also documents an async task
@@ -1075,6 +1243,11 @@ export const DEFAULT_BASE_URL: Record<BuiltInProviderId, string> = {
   bfl: 'https://api.bfl.ai',
   'adobe-firefly': 'https://firefly-api.adobe.io',
   stability: 'https://api.stability.ai',
+  comfy: 'https://stability.comfy.org',
+  ideogram: 'https://api.ideogram.ai',
+  minimax: 'https://api.minimax.io/v1',
+  // Account-specific: baseUrl must end in /ai/run and include the account path.
+  cloudflare: '',
   recraft: 'https://external.api.recraft.ai/v1',
 };
 
@@ -1091,6 +1264,10 @@ export const DEFAULT_API_STYLE: Record<BuiltInProviderId, ApiStyle> = {
   bfl: 'bfl',
   'adobe-firefly': 'adobe-firefly',
   stability: 'stability',
+  comfy: 'stability',
+  ideogram: 'ideogram',
+  minimax: 'minimax',
+  cloudflare: 'cloudflare',
   recraft: 'recraft',
 };
 
@@ -1106,6 +1283,10 @@ export const ENV_VARS: Partial<Record<BuiltInProviderId, string>> = {
   bfl: 'BFL_API_KEY',
   'adobe-firefly': 'FIREFLY_SERVICES_CLIENT_ID',
   stability: 'STABILITY_API_KEY',
+  comfy: 'COMFY_API_KEY',
+  ideogram: 'IDEOGRAM_API_KEY',
+  minimax: 'MINIMAX_API_KEY',
+  cloudflare: 'CLOUDFLARE_API_TOKEN',
   recraft: 'RECRAFT_API_TOKEN',
 };
 
@@ -1119,8 +1300,12 @@ export const PROVIDER_DISPLAY_NAME: Record<BuiltInProviderId, string> = {
   meta: 'Meta Model API',
   mai: 'Microsoft MAI (Azure)',
   codex: 'ChatGPT Plus/Pro (Codex)',
-  bfl: 'Black Forest Labs FLUX.2',
+  bfl: 'Black Forest Labs FLUX',
   'adobe-firefly': 'Adobe Firefly Services',
   stability: 'Stability AI',
+  comfy: 'Comfy (Stability compatibility)',
+  ideogram: 'Ideogram',
+  minimax: 'MiniMax',
+  cloudflare: 'Cloudflare Workers AI',
   recraft: 'Recraft',
 };
