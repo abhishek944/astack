@@ -8,6 +8,8 @@ import { codexAdapter } from './codex.js';
 import { dashscopeAdapter } from './dashscope.js';
 import { geminiAdapter } from './gemini.js';
 import { ideogramAdapter } from './ideogram.js';
+import { klingAdapter } from './kling.js';
+import { kreaAdapter } from './krea.js';
 import { maiAdapter } from './mai.js';
 import { metaAdapter } from './meta.js';
 import { minimaxAdapter } from './minimax.js';
@@ -15,6 +17,7 @@ import { openaiAdapter } from './openai.js';
 import { openrouterAdapter } from './openrouter.js';
 import { recraftAdapter } from './recraft.js';
 import { stabilityAdapter } from './stability.js';
+import { togetherAdapter } from './together.js';
 
 const ADAPTERS: Record<ApiStyle, ImageProviderAdapter> = {
   openai: openaiAdapter,
@@ -31,6 +34,9 @@ const ADAPTERS: Record<ApiStyle, ImageProviderAdapter> = {
   stability: stabilityAdapter,
   ideogram: ideogramAdapter,
   minimax: minimaxAdapter,
+  kling: klingAdapter,
+  krea: kreaAdapter,
+  together: togetherAdapter,
   recraft: recraftAdapter,
 };
 

@@ -108,8 +108,14 @@ export type GenerateImageParams = {
   seed?: number;
   /** Ask the provider to enhance/extend the prompt where supported. */
   promptEnhance?: boolean;
-  /** Enable provider-side thinking where supported. */
+  /** Provider-side thinking where supported. */
   enableThinking?: boolean;
+  /**
+   * Provider-native planning effort for the text model that plans a generation
+   * (Krea's `thinking_mode`). Only honored when the active model declares
+   * `thinkingModeValues`; rejected by validation otherwise.
+   */
+  thinkingMode?: string;
   /** Gemini generateContent maximum reasoning depth. */
   thinkingLevel?: GeminiThinkingLevel;
   /** Ask Gemini to return thought parts in the response. */
@@ -229,6 +235,8 @@ export type ImageModelCapabilities = {
   supportsPromptEnhance?: boolean;
   /** Legacy umbrella flag; mapped to the wire-specific thinking capability. */
   supportsThinking?: boolean;
+  /** Provider-native planning-effort vocabulary (Krea `thinking_mode`). */
+  thinkingModeValues?: string[];
   /** DashScope Qwen/Wan enable_thinking or thinking_mode request control. */
   supportsEnableThinking?: boolean;
   /** Gemini generationConfig.thinkingConfig.includeThoughts response control. */

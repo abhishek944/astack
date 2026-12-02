@@ -863,8 +863,10 @@ export function resolveImageToolCapabilities(
       ? genericCapabilitiesForApi('mai')
       : provider.api === 'cloudflare'
         ? genericCapabilitiesForApi('cloudflare')
-        : provider.api === 'openrouter'
-        ? { ...genericCapabilitiesForApi('openrouter'), ...(discovered ?? {}) }
+        : provider.api === 'openrouter' || provider.api === 'together'
+        // Both routes accept arbitrary model ids, so their contract is the
+        // wire shape's generic one plus anything discovery learned.
+        ? { ...genericCapabilitiesForApi(provider.api), ...(discovered ?? {}) }
         : discovered
           ? { ...genericCapabilitiesForApi('openrouter'), ...discovered }
           : null;
@@ -900,6 +902,15 @@ export function sizeDescription(api: ApiStyle | null): string {
   }
   if (api === 'meta') {
     return 'Image size passed to Meta\'s image_generation tool. Official cookbook examples include "1024x1024", "1536x1024", and "1024x1536"; the provider validates the complete supported set.';
+  }
+  if (api === 'kling') {
+    return 'Kling sizes output with aspectRatio plus an imageSize resolution tier (2k/4k/8k) and has no pixel-size field. Omit both to use the documented defaults (auto, 2k).';
+  }
+  if (api === 'krea') {
+    return 'Krea sizes output with aspectRatio plus an imageSize resolution tier (1K/2K/4K) and has no pixel-size field. Omit both for automatic framing at the model default.';
+  }
+  if (api === 'together') {
+    return 'Image size as "<width>x<height>" (e.g. "1024x1024"), sent as Together\'s documented height/width fields. Omit to use the model default; each model validates its own range.';
   }
   return 'Image size hint such as "1024x1024". Provider-specific; ignored if unsupported.';
 }
@@ -989,7 +1000,7 @@ export function buildImageToolParameters(caps: ImageToolCapabilities): TObject {
                   tieredImageSizes
                     ? StringEnum(tieredImageSizes, {
                         description:
-                          'Output resolution tier for the active model (uppercase "K"). Omit for the default tier.',
+                          'Output resolution tier for the active model, in the provider\'s documented spelling. Omit for the default tier.',
                       })
                     : Type.String({ description: 'Provider-supported output resolution tier such as "1K" or "2K".' }),
                 ),
@@ -1074,6 +1085,13 @@ export function buildImageToolParameters(caps: ImageToolCapabilities): TObject {
     ...(model?.supportsEnableThinking
       ? { enableThinking: Type.Optional(Type.Boolean({ description: 'Enable provider-side image reasoning; may increase latency.' })) }
       : {}),
+    ...(model?.thinkingModeValues?.length
+      ? {
+          thinkingMode: Type.Optional(StringEnum(model.thinkingModeValues, {
+            description: `Provider planning effort for the model that interprets the request before generating. Allowed values: ${model.thinkingModeValues.join(', ')}. Omit for the provider default.`,
+          })),
+        }
+      : {}),
     ...(model?.thinkingLevels?.length
       ? {
           thinkingLevel: Type.Optional(StringEnum(model.thinkingLevels, {
@@ -1136,7 +1154,7 @@ export function buildImageToolParameters(caps: ImageToolCapabilities): TObject {
       ? { watermark: Type.Optional(Type.Boolean({ description: 'Add the provider AI watermark. Default false.' })) }
       : {}),
     ...(model?.supportsSeries
-      ? { seriesMaxImages: Type.Optional(Type.Integer({ minimum: 1, maximum: MAX_GENERATED_IMAGES, description: 'Maximum related images for a Seedream series; this is not the same as independent n variants.' })) }
+      ? { seriesMaxImages: Type.Optional(Type.Integer({ minimum: 1, maximum: MAX_GENERATED_IMAGES, description: 'Maximum related images in a coordinated series; this is not the same as independent n variants. Do not combine it with n on models that ignore n in series mode.' })) }
       : {}),
     ...(model?.supportsLayerDecomposition
       ? {

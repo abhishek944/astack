@@ -845,6 +845,70 @@ export const BUILT_IN_MODELS: BuiltInModelEntry[] = [
     },
   })),
 
+  // Kling Image 4.0. Task-based `contents`/`settings` API: one prompt plus up to
+  // ten combined reference images and elements, `settings.n` 1–9 independent
+  // images, a `series` mode with `series_amount` 2–10 (or auto), a 2k/4k/8k
+  // resolution tier and an aspect-ratio vocabulary that includes auto. Submit
+  // returns a task id; `GET /tasks?task_ids=` returns `outputs[].url`. Long
+  // images live on a separate `/long-image-generation` endpoint with a required
+  // `skill` and 1k/2k only, so they are not exposed here.
+  // https://kling.ai/document-api/api/image/4-0/image-generation
+  // https://kling.ai/document-api/api/usage-guide/kling-image-4-0
+  // https://kling.ai/document-api/api/get-started/authentication
+  {
+    id: 'kling-image-4.0',
+    aliases: ['kling', 'kling-4.0'],
+    provider: 'kling',
+    remoteId: 'kling-4.0',
+    capabilities: {
+      aspectRatios: ['auto', '16:9', '9:16', '1:1', '4:3', '3:4', '3:2', '2:3', '21:9'],
+      imageSizes: ['2k', '4k', '8k'],
+      supportsSeries: true,
+      supportsWatermark: true,
+      nMax: 9,
+      nMaxSource: 'provider',
+      maxReferenceImages: 10,
+      inputFormats: ['JPG', 'JPEG', 'PNG'],
+      inputMaxBytes: 30 * MB,
+      referenceLimitsSource: 'provider',
+      inputDimAdvice:
+        'each reference must be at least 300 px on both sides with an aspect ratio within 2:5–5:2',
+    },
+  },
+
+  // Krea 3. Job-based `POST /generate/image/krea/krea-3` returning `job_id`,
+  // then `GET /jobs/{id}` until `completed` and `result.urls`. One image per
+  // request, up to eight references (URL or base64 data URI), 1K/2K/4K output
+  // tiers, a ten-value aspect-ratio vocabulary, the fast/high/ultra thinking
+  // modes, seed and negative prompt. OpenRouter lists the same Krea model as
+  // `krea/k3-edit`, but its catalog entry advertises only 1K/2K, aspect ratio
+  // and seed — thinking modes, 4K and regional edits exist only on the direct
+  // API.
+  // https://www.krea.ai/docs/developers/krea-3/overview
+  // https://www.krea.ai/docs/developers/job-lifecycle
+  // https://www.krea.ai/docs/developers/introduction
+  {
+    id: 'krea-3',
+    aliases: ['krea', 'krea/krea-3'],
+    provider: 'krea',
+    remoteId: 'krea/krea-3',
+    capabilities: {
+      aspectRatios: ['1:1', '4:5', '3:4', '2:3', '9:16', '5:4', '4:3', '3:2', '16:9', '21:9'],
+      imageSizes: ['1K', '2K', '4K'],
+      thinkingModeValues: ['fast', 'high', 'ultra'],
+      supportsSeed: true,
+      supportsNegativePrompt: true,
+      nMax: 1,
+      nMaxSource: 'provider',
+      maxReferenceImages: 8,
+      inputFormats: ['PNG', 'JPEG', 'WEBP'],
+      inputMaxBytes: 20 * MB,
+      referenceLimitsSource: 'extension',
+      inputDimAdvice:
+        'references larger than 4 MP are resized to 4 MP, and five or more references are each resized to at most 1536 px on the longest side',
+    },
+  },
+
   // Cloudflare Workers AI text-to-image. The existing REST adapter forwards
   // only prompt and seed and reads the documented base64 `image`; FLUX.1
   // schnell is the verified catalog model with exactly that schema. FLUX.2
@@ -1246,6 +1310,11 @@ export const DEFAULT_BASE_URL: Record<BuiltInProviderId, string> = {
   comfy: 'https://stability.comfy.org',
   ideogram: 'https://api.ideogram.ai',
   minimax: 'https://api.minimax.io/v1',
+  // Kling publishes a global (Singapore) host outside China; there is no
+  // usable shared default for the China-mainland host.
+  kling: 'https://api-singapore.klingai.com',
+  krea: 'https://api.krea.ai',
+  together: 'https://api.together.ai',
   // Account-specific: baseUrl must end in /ai/run and include the account path.
   cloudflare: '',
   recraft: 'https://external.api.recraft.ai/v1',
@@ -1267,6 +1336,9 @@ export const DEFAULT_API_STYLE: Record<BuiltInProviderId, ApiStyle> = {
   comfy: 'stability',
   ideogram: 'ideogram',
   minimax: 'minimax',
+  kling: 'kling',
+  krea: 'krea',
+  together: 'together',
   cloudflare: 'cloudflare',
   recraft: 'recraft',
 };
@@ -1286,6 +1358,9 @@ export const ENV_VARS: Partial<Record<BuiltInProviderId, string>> = {
   comfy: 'COMFY_API_KEY',
   ideogram: 'IDEOGRAM_API_KEY',
   minimax: 'MINIMAX_API_KEY',
+  kling: 'KLING_API_KEY',
+  krea: 'KREA_API_KEY',
+  together: 'TOGETHER_API_KEY',
   cloudflare: 'CLOUDFLARE_API_TOKEN',
   recraft: 'RECRAFT_API_TOKEN',
 };
@@ -1306,6 +1381,9 @@ export const PROVIDER_DISPLAY_NAME: Record<BuiltInProviderId, string> = {
   comfy: 'Comfy (Stability compatibility)',
   ideogram: 'Ideogram',
   minimax: 'MiniMax',
+  kling: 'Kling AI',
+  krea: 'Krea',
+  together: 'Together AI',
   cloudflare: 'Cloudflare Workers AI',
   recraft: 'Recraft',
 };

@@ -15,6 +15,9 @@ export type ApiStyle =
   | 'stability'
   | 'ideogram'
   | 'minimax'
+  | 'kling'
+  | 'krea'
+  | 'together'
   | 'recraft';
 export type CustomApiStyle = Exclude<ApiStyle, 'codex'>;
 

@@ -540,6 +540,9 @@ const BUILT_IN_ROUTES: Array<{
   { id: 'comfy-api', label: 'Comfy (Stability compatibility) API', providerId: 'comfy', authentication: 'api-key' },
   { id: 'ideogram-api', label: 'Ideogram API', providerId: 'ideogram', authentication: 'api-key' },
   { id: 'minimax-api', label: 'MiniMax API', providerId: 'minimax', authentication: 'api-key' },
+  { id: 'kling-api', label: 'Kling AI API', providerId: 'kling', authentication: 'api-key' },
+  { id: 'krea-api', label: 'Krea API', providerId: 'krea', authentication: 'api-key' },
+  { id: 'together-api', label: 'Together AI API', providerId: 'together', authentication: 'api-key' },
   { id: 'cloudflare-api', label: 'Cloudflare Workers AI API', providerId: 'cloudflare', authentication: 'api-key' },
   { id: 'recraft-api', label: 'Recraft API', providerId: 'recraft', authentication: 'api-key' },
 ];
@@ -559,6 +562,9 @@ const LEGACY_ROUTE_ALIASES: Partial<Record<BuiltInProviderId, BuiltInProviderRou
   comfy: 'comfy-api',
   ideogram: 'ideogram-api',
   minimax: 'minimax-api',
+  kling: 'kling-api',
+  krea: 'krea-api',
+  together: 'together-api',
   cloudflare: 'cloudflare-api',
   recraft: 'recraft-api',
 };
@@ -596,7 +602,7 @@ export function listProviderRoutes(settings: ImageGenSettings): ProviderRoute[] 
       authentication: route.authentication,
       modelIds: [...new Set(models)],
       ...(Object.keys(lifecycle).length > 0 ? { modelLifecycle: lifecycle } : {}),
-      acceptsAnyModel: route.providerId === 'openrouter' || route.providerId === 'mai' || route.providerId === 'azure-openai',
+      acceptsAnyModel: route.providerId === 'openrouter' || route.providerId === 'mai' || route.providerId === 'azure-openai' || route.providerId === 'together',
       configuredBySettings: route.authentication === 'api-key' && Boolean(provider?.apiKey),
     };
   });
@@ -709,6 +715,7 @@ function resolveModelOnRoute(
     route.providerId !== 'openrouter' &&
     route.providerId !== 'mai' &&
     route.providerId !== 'azure-openai' &&
+    route.providerId !== 'together' &&
     knownForeignModel &&
     knownForeignModel.provider !== route.providerId
   ) {
@@ -723,7 +730,7 @@ function resolveModelOnRoute(
   if (
     !model &&
     (route.providerId === 'openrouter' || route.providerId === 'mai' || route.providerId === 'azure-openai' ||
-      (explicitlyQualified && route.authentication === 'api-key'))
+      route.providerId === 'together' || (explicitlyQualified && route.authentication === 'api-key'))
   ) {
     const provider = buildBuiltInProvider(route.providerId, settings)!;
     if (route.id === 'meta-api') provider.authMode = 'api-key';
@@ -820,6 +827,9 @@ export function listConfiguredProviders(settings: ImageGenSettings): ConfiguredP
     'comfy',
     'ideogram',
     'minimax',
+    'kling',
+    'krea',
+    'together',
     'cloudflare',
     'recraft',
   ] as BuiltInProviderId[]) {
@@ -939,6 +949,9 @@ function isCustomApiStyle(value: unknown): value is CustomApiStyle {
     value === 'stability' ||
     value === 'ideogram' ||
     value === 'minimax' ||
+    value === 'kling' ||
+    value === 'krea' ||
+    value === 'together' ||
     value === 'recraft'
   );
 }
@@ -960,6 +973,9 @@ function isBuiltInProviderId(value: string): value is BuiltInProviderId {
     value === 'comfy' ||
     value === 'ideogram' ||
     value === 'minimax' ||
+    value === 'kling' ||
+    value === 'krea' ||
+    value === 'together' ||
     value === 'cloudflare' ||
     value === 'recraft'
   );

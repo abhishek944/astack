@@ -61,8 +61,18 @@ export function capabilitiesForApi(
     delete clean.sizes;
     delete clean.sizeRange;
   } else {
-    if (api !== 'adobe-firefly' && api !== 'stability' && api !== 'recraft') delete clean.aspectRatios;
-    delete clean.imageSizes;
+    if (
+      api !== 'adobe-firefly' &&
+      api !== 'stability' &&
+      api !== 'recraft' &&
+      api !== 'kling' &&
+      api !== 'krea'
+    ) {
+      delete clean.aspectRatios;
+    }
+    // Kling's 2k/4k/8k and Krea's 1K/2K/4K are the model's resolution knob, not
+    // a Gemini-style tier on a pixel-size model.
+    if (api !== 'kling' && api !== 'krea') delete clean.imageSizes;
   }
   if (api === 'cloudflare') {
     // The Cloudflare REST adapter forwards only prompt and seed. Local resize is applied after
@@ -78,7 +88,7 @@ export function capabilitiesForApi(
   if (api !== 'openai' && api !== 'openrouter' && api !== 'codex' && api !== 'ark' && api !== 'mai' && api !== 'ideogram') {
     delete clean.backgroundValues;
   }
-  if (api !== 'openrouter' && api !== 'recraft') delete clean.responseFormats;
+  if (api !== 'openrouter' && api !== 'recraft' && api !== 'together') delete clean.responseFormats;
   if (api !== 'ark') {
     delete clean.supportsLayerDecomposition;
     delete clean.supportsLayerTextRecognition;
@@ -119,7 +129,7 @@ export function capabilitiesForApi(
   }
   if (api !== 'openai') delete clean.supportsSvgAuthor;
   if (api !== 'stability' && api !== 'recraft') delete clean.supportsStrength;
-  if (api !== 'openai' && api !== 'openrouter' && api !== 'bfl' && api !== 'stability' && api !== 'recraft' && api !== 'minimax') {
+  if (api !== 'openai' && api !== 'openrouter' && api !== 'bfl' && api !== 'stability' && api !== 'recraft' && api !== 'minimax' && api !== 'together') {
     delete clean.outputFormats;
   }
   if (api !== 'openai' && api !== 'openrouter') delete clean.supportsOutputCompression;
@@ -144,17 +154,18 @@ export function capabilitiesForApi(
     delete clean.supportsOutputCompression;
   }
   if (api !== 'openai' && api !== 'recraft' && api !== 'ideogram') delete clean.supportsMask;
-  if (api !== 'dashscope' && api !== 'openrouter' && api !== 'stability' && api !== 'recraft') {
+  if (api !== 'dashscope' && api !== 'openrouter' && api !== 'stability' && api !== 'recraft' && api !== 'krea' && api !== 'together') {
     delete clean.supportsNegativePrompt;
   }
-  if (api !== 'dashscope' && api !== 'openrouter' && api !== 'stability' && api !== 'recraft' && api !== 'bfl' && api !== 'adobe-firefly' && api !== 'cloudflare' && api !== 'ideogram') {
+  if (api !== 'dashscope' && api !== 'openrouter' && api !== 'stability' && api !== 'recraft' && api !== 'bfl' && api !== 'adobe-firefly' && api !== 'cloudflare' && api !== 'ideogram' && api !== 'krea' && api !== 'together') {
     delete clean.supportsSeed;
   }
   if (api !== 'dashscope' && api !== 'recraft' && api !== 'bfl' && api !== 'ideogram') {
     delete clean.supportsPromptEnhance;
   }
-  if (api !== 'dashscope' && api !== 'ark') delete clean.supportsWatermark;
-  if (api !== 'ark') delete clean.supportsSeries;
+  if (api !== 'dashscope' && api !== 'ark' && api !== 'kling') delete clean.supportsWatermark;
+  if (api !== 'ark' && api !== 'kling') delete clean.supportsSeries;
+  if (api !== 'krea') delete clean.thinkingModeValues;
   if (api === 'mai' || api === 'bfl' || api === 'adobe-firefly' || api === 'stability' || api === 'cloudflare') clean.nMax = 1;
   return clean;
 }
@@ -162,13 +173,22 @@ export function capabilitiesForApi(
 export function genericCapabilitiesForApi(api: ApiStyle): ImageModelCapabilities {
   return {
     ...(api === 'gemini' ? { aspectRatios: ['auto'] } : {}),
-    ...(api === 'openrouter' || api === 'recraft'
+    ...(api === 'openrouter' || api === 'recraft' || api === 'together'
       ? { responseFormats: ['b64_json', 'url'] as Array<'b64_json' | 'url'> }
       : {}),
-    nMax: api === 'ark' || api === 'meta' || api === 'mai' || api === 'bfl' || api === 'adobe-firefly' || api === 'stability' || api === 'cloudflare' ? 1 : MAX_GENERATED_IMAGES,
+    // Together's contract is fully known without per-model discovery: every
+    // listed model accepts these fields, and the adapter forwards each one.
+    ...(api === 'together'
+      ? {
+          outputFormats: ['png', 'jpeg'] as Array<'png' | 'jpeg'>,
+          supportsSeed: true,
+          supportsNegativePrompt: true,
+        }
+      : {}),
+    nMax: api === 'ark' || api === 'meta' || api === 'mai' || api === 'bfl' || api === 'adobe-firefly' || api === 'stability' || api === 'cloudflare' || api === 'krea' ? 1 : MAX_GENERATED_IMAGES,
     nMaxSource: 'extension',
-    maxReferenceImages: api === 'mai' ? 5 : api === 'cloudflare' ? 0 : MAX_REFERENCE_IMAGE_INPUTS,
-    inputFormats: api === 'mai' ? ['PNG', 'JPEG'] : api === 'cloudflare' ? [] : ['PNG', 'JPEG', 'GIF', 'WEBP'],
+    maxReferenceImages: api === 'mai' ? 5 : api === 'cloudflare' ? 0 : api === 'krea' ? 8 : api === 'kling' ? 10 : MAX_REFERENCE_IMAGE_INPUTS,
+    inputFormats: api === 'mai' ? ['PNG', 'JPEG'] : api === 'cloudflare' ? [] : api === 'kling' ? ['JPG', 'JPEG', 'PNG'] : api === 'krea' || api === 'together' ? ['PNG', 'JPEG', 'WEBP'] : ['PNG', 'JPEG', 'GIF', 'WEBP'],
     inputMaxBytes: MAX_IMAGE_BYTES,
     referenceLimitsSource: 'extension',
   };
@@ -340,6 +360,7 @@ export function validateGenerateParams(
     [params.seed, caps.supportsSeed, 'seed'],
     [params.promptEnhance, caps.supportsPromptEnhance, 'promptEnhance'],
     [params.enableThinking, caps.supportsEnableThinking, 'enableThinking'],
+    [params.thinkingMode, Boolean(caps.thinkingModeValues?.length), 'thinkingMode'],
     [params.thinkingLevel, Boolean(caps.thinkingLevels?.length), 'thinkingLevel'],
     [params.includeThoughts, caps.supportsThoughtOutput, 'includeThoughts'],
     [params.searchGrounding, caps.supportsSearchGrounding, 'searchGrounding'],
@@ -377,6 +398,12 @@ export function validateGenerateParams(
   }
   if (params.thinkingLevel && !caps.thinkingLevels?.includes(params.thinkingLevel)) {
     throw new ImageGenError(`${modelId} does not support thinkingLevel ${params.thinkingLevel}.`, 'thinkingLevel invalid');
+  }
+  if (params.thinkingMode && !caps.thinkingModeValues?.includes(params.thinkingMode)) {
+    throw new ImageGenError(
+      `${modelId} does not support thinkingMode ${params.thinkingMode}. Supported values: ${caps.thinkingModeValues?.join(', ') ?? 'none'}.`,
+      'thinkingMode invalid',
+    );
   }
   if (params.imageSearchGrounding && params.searchGrounding === false) {
     throw new ImageGenError('imageSearchGrounding requires searchGrounding to remain enabled.', 'image search grounding without search grounding');
@@ -659,6 +686,10 @@ export function sanitizeCapabilities(
         if (stringArray(value) && value.every((v) => v === 'minimal' || v === 'low' || v === 'medium' || v === 'high' || v === 'xhigh')) {
           clean.thinkingLevels = value as Array<'minimal' | 'low' | 'medium' | 'high' | 'xhigh'>;
         } else drop(key, value, 'an array of Gemini thinking levels');
+        break;
+      case 'thinkingModeValues':
+        if (stringArray(value)) clean.thinkingModeValues = value;
+        else drop(key, value, 'an array of provider thinking modes');
         break;
       case 'resolutionLevels':
         if (stringArray(value)) clean.resolutionLevels = value;

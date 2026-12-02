@@ -5,7 +5,7 @@ import type { ImageArgs, ImageDefaults, ResolvedImageRoute } from './protocol.js
 export const DEFAULT_KEYS = [
   'n', 'size', 'aspectRatio', 'imageSize', 'quality', 'outputFormat', 'background',
   'responseFormat', 'outputCompression', 'complexity', 'frameCount', 'frameDurationMs', 'svgModel',
-  'svgReasoningEffort', 'negativePrompt', 'seed', 'promptEnhance', 'enableThinking',
+  'svgReasoningEffort', 'negativePrompt', 'seed', 'promptEnhance', 'enableThinking', 'thinkingMode',
   'watermark', 'seriesMaxImages', 'layerDecomposition', 'layerMaxImages', 'layerTextRecognition',
   'thinkingLevel', 'includeThoughts', 'searchGrounding', 'imageSearchGrounding', 'asyncMode',
   'sequentialMaxImages', 'resolutionLevel', 'promptReasoner', 'strength', 'operation',
@@ -19,7 +19,7 @@ const CATALOG_KEYS = new Set([
 const STRING_KEYS = new Set([
   'size', 'aspectRatio', 'imageSize', 'quality', 'outputFormat', 'background', 'responseFormat', 'complexity',
   'svgModel', 'svgReasoningEffort', 'negativePrompt', 'filename', 'mask',
-  'thinkingLevel', 'resolutionLevel', 'promptReasoner', 'operation', 'styleId', 'styleMatch',
+  'thinkingLevel', 'thinkingMode', 'resolutionLevel', 'promptReasoner', 'operation', 'styleId', 'styleMatch',
 ]);
 const BOOLEAN_KEYS = new Set([
   'promptEnhance', 'enableThinking', 'watermark', 'layerDecomposition', 'layerTextRecognition',

@@ -29,6 +29,9 @@ export type BuiltInProviderRouteId =
   | 'comfy-api'
   | 'ideogram-api'
   | 'minimax-api'
+  | 'kling-api'
+  | 'krea-api'
+  | 'together-api'
   | 'cloudflare-api'
   | 'recraft-api';
 
