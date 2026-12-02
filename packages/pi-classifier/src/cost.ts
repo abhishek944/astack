@@ -39,6 +39,10 @@ const PRICES: Record<string, Record<string, TokenPricing>> = {
     "d1.2": { inputPerMillion: 0.02, outputPerMillion: 0 },
     "d1.2-ultra": { inputPerMillion: 0.042, outputPerMillion: 0 },
   },
+  subq: {
+    "subq-snap-1.2": { inputPerMillion: 0.04, outputPerMillion: 0 },
+    "subq-snap-latest": { inputPerMillion: 0.04, outputPerMillion: 0 },
+  },
   "opencode-go": {
     "jev-1.14": { inputPerMillion: 0.042, outputPerMillion: 0 },
     "gemini-decision-1": { inputPerMillion: 0.1, outputPerMillion: 0 },
@@ -112,6 +116,7 @@ export function resolvePricing(
     (provider === "typesafe" && baseUrl === "https://api.typesafe.ai/v1") ||
     (provider === "perplexity" && baseUrl === "https://api.perplexity.ai/v1") ||
     (provider === "liquid" && baseUrl === "https://api.liquid.ai/decisions/v1") ||
+    (provider === "subq" && baseUrl === "https://api.subq.ai") ||
     (provider === "opencode-go" &&
       baseUrl === "https://opencode.ai/inference/go/systemone/v1") ||
     ((provider === "cloudflare" || provider === "clairic") &&

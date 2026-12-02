@@ -1,6 +1,6 @@
 # pi-classifier
 
-A Pi extension for typed, probabilistic decisions across Microsoft Foundry Decision-1.1, OpenAI Decisions, Perplexity Decisions, Sarvam Prism, TypeSafe Jev, Liquid d1.2, Cloudflare Clef/Clef Flash/Clef-omni, Google Gemini Decision 1, OpenCode Go decisions, Inception Mercury Decide, Parallel Decisions, OpenRouter alpha Decisions, Vercel AI Gateway, self-hosted System One runtimes, and Clairic-shaped extraction. It also exposes Perplexity text-span location and web grounding, grounded Parallel citations, and typed reads from supported models.
+A Pi extension for typed, probabilistic decisions across Microsoft Foundry Decision-1.1, OpenAI Decisions, Perplexity Decisions, Sarvam Prism, TypeSafe Jev, Liquid d1.2, Cloudflare Clef/Clef Flash/Clef-omni, Google Gemini Decision 1, OpenCode Go decisions, SubQ Snap, Alibaba Decision Model, Fireworks Rune, LiteLLM decision gateways, Inception Mercury Decide, Parallel Decisions, OpenRouter alpha Decisions, Vercel AI Gateway, self-hosted System One runtimes, and Clairic-shaped extraction. It also exposes Perplexity text-span location and web grounding, grounded Parallel citations, and typed reads from supported models.
 
 One configured default, optional selective fallback, and explicit model comparisons. No automatic retries or permission auto-approval.
 
@@ -90,7 +90,10 @@ Stored API-key values support literal strings and `$NAME`/`${NAME}` references, 
 | `vercel-api` | `vercel` | `openai/gpt-6-luna-decisions`, `typesafe-ai/jev` | `VERCEL_AI_GATEWAY_API_KEY` |
 | `gemini-api` | `gemini` | `gemini-decision-1` | `GEMINI_API_KEY` |
 | `opencode-go-api` | `opencode-go` | `jev-1.14`, `gemini-decision-1`, `gpt-6-luna-decision` | Pi's `opencode-go` stored API key or `OPENCODE_API_KEY` |
-| `inception-api` | `inception` | `mercury-decide` | `INCEPTION_API_KEY` |
+| `inception-api` | `inception` | `mercury-decide` (shuts down after 2026-12-28) | `INCEPTION_API_KEY` |
+| `subq-api` | `subq` | `subq-snap-1.2`, `subq-snap-latest` | `SUBQ_API_KEY` |
+| `alibaba-api` | `dashscope` | `decision-model`; requires your workspace gateway `baseUrl` | `DASHSCOPE_API_KEY` |
+| `fireworks-api` | `fireworks` | `accounts/fireworks/models/rune` | `FIREWORKS_API_KEY` |
 | `parallel-api` | `parallel` | `parallel-decisions` | `PARALLEL_API_KEY` |
 | `perplexity-api` | `perplexity` | v1.3, Flash v1.3, v1.2, latest aliases, legacy v1/v1.1 IDs | `PERPLEXITY_API_KEY` |
 | `sarvam-api` | `sarvam` | `sarvam-prism` | `SARVAM_API_KEY` |
@@ -101,11 +104,15 @@ Stored API-key values support literal strings and `$NAME`/`${NAME}` references, 
 | `openrouter-api` | `openrouter` | OpenRouter System One Jev models | `OPENROUTER_API_KEY` |
 | `openrouter-decisions-api` | `openrouter` | Jev 1.14/latest, Microsoft, Clef, Liquid, OpenAI, Gemini, HeyGen and other documented slugs | `OPENROUTER_API_KEY` |
 | `openrouter-extractions-api` | `openrouter` | `cloudflare/clairic`, Liquid, Perplexity, ScaleDown and other documented extraction slugs | `OPENROUTER_API_KEY` |
+| `litellm-extraction-api` | `litellm` | `clairic`; requires `baseUrl` | `LITELLM_API_KEY` |
+| `litellm-decisions-api` | `litellm` | your proxy `model_name` aliases (`luna` is only LiteLLM's documented example); requires `baseUrl` | `LITELLM_API_KEY` |
 | `llamacpp-api`, `vllm-api`, `strands-api`, `laya-api`, `nimble-api` | same route key | documented local model IDs; require `baseUrl` | none or runtime key |
+
+`inception-api` and both `inception/mercury-decide` OpenRouter rows stay selectable until the vendor's documented shutdown on **2026-12-28**: after that date Inception stops serving API requests and deletes access to submitted data. `/classifier list` marks each affected model. Migrate before the deadline; SubQ Snap and Alibaba `decision-model` cover similar decision jobs.
 
 Cloudflare also needs `providers.cloudflare.accountId`, the stored `cloudflare-workers-ai` API-key credential's `env.CLOUDFLARE_ACCOUNT_ID`, or `CLOUDFLARE_ACCOUNT_ID`, in that order. Its stored API token lives under `cloudflare-workers-ai`, not `cloudflare`. Set `providers.cloudflare.gatewayId` to select an AI Gateway for Workers AI requests; the package sends it as `cf-aig-gateway-id`. An explicitly configured `headers["cf-aig-gateway-id"]` still works when `gatewayId` is absent; when both are present, `gatewayId` wins.
 
-A provider's `baseUrl` replaces the API root before the adapter's path: `decisions`, `alpha/decisions`, `alpha/extractions`, `systemone`, `v1/systemone`, `extraction`, Microsoft's `providers/microsoft/v1/systemone`, or Cloudflare's run path. Local runtimes take the server root, for example `http://127.0.0.1:8080`. Authentication/transport headers cannot be overridden. Custom headers are supported. HTTPS is required except for loopback HTTP.
+A provider's `baseUrl` replaces the API root before the adapter's path: `decisions`, `alpha/decisions`, `alpha/extractions`, `systemone`, `v1/systemone`, `compatible-mode/v1/systemone`, `extraction`, Microsoft's `providers/microsoft/v1/systemone`, or Cloudflare's run path. Alibaba therefore takes the workspace gateway host (for example `https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com`), not the full endpoint. Local runtimes take the server root, for example `http://127.0.0.1:8080`. Authentication/transport headers cannot be overridden. Custom headers are supported. HTTPS is required except for loopback HTTP.
 
 New text model IDs on built-in routes can be selected without a package release. They must actually implement that route's API; a normal chat model is not a decision model. New image capabilities require a known model or explicit custom model declaration. Set `providers.<id>.limits` only for verified account-specific envelopes; it does not assert unsupported capability.
 
@@ -117,7 +124,11 @@ New text model IDs on built-in routes can be selected without a package release.
 | OpenRouter alpha Decisions | bool, choice, score; box only on TypeSafe Jev 1.14/latest | per-adapter image/audio/video/file placement; remote URLs only for documented models | `usage.cost` reported as `providerCost` | Alpha contract; media placement and limits are registry-driven.
 | Google Gemini Decisions | bool, choice, score | text, images, audio, video | no bundled rate | Direct `/v1beta/decisions` with `x-goog-api-key`; question media is rejected upstream.
 | OpenCode Go decisions | bool (`noul`), choice, score | text/JSON only | public USD list rates | Uses Go's System One endpoint; OpenAI Decisions is also available upstream but is not exposed here. No media or JSON-schema `response_format` claim.
-| Inception Mercury Decide | bool, choice, score, `extract` | text and inline images; no media with extract | no bundled rate | The Mercury API is documented to shut down after 2026-12-28.
+| SubQ Snap | bool, choice, score | text and inline images | public USD rate | `images: [{mediaType, base64}]` with no URL and no data-URL prefix; 128 questions, 4 images (4 MiB each / 8 MiB total), 384K context.
+| Alibaba Decision Model | bool, choice, score | text and inline images | no bundled rate | Workspace gateway `baseUrl` required; `image`/`images` entries carry a Base64 data URL; 16 questions, 16 images, 268,288-token context.
+| Fireworks Rune | bool, choice, score | text/JSON only | no bundled rate | Public serverless `accounts/fireworks/models/rune`; 256 questions, 208 choice options, 256K context; images are rejected locally, and reasoning is not exposed.
+| LiteLLM decisions | bool, choice, score | text/JSON; images only for a verified upstream model | `x-litellm-response-cost` reported as gateway cost | `/v1/decisions` through the built-in route with 128 questions and 255 choice options; `/v1/systemone` through `api: "system-one"`; aliases are operator-defined.
+| Inception Mercury Decide | bool, choice, score, `extract` | text and inline images; no media with extract | no bundled rate | The Mercury API stops serving requests after 2026-12-28; the route and its two OpenRouter rows stay selectable until then and `/classifier list` marks them.
 | Parallel Decisions | bool, choice, score | text/JSON only | no bundled rate | Web grounding is intrinsic; request-wide citations are returned as `citations`.
 | Microsoft Foundry | bool, choice, score; no box | text/JSON and PNG/JPEG assets | account pricing | Entra bearer or API key; no published numeric image/context limits.
 | Perplexity | bool, choice, score, locate | text and images | token estimate plus non-token search fees | `max_staleness` is ignored upstream and is not exposed.
@@ -285,6 +296,7 @@ This example uses 1,000 Jev input tokens. Amounts are not rounded to cents; doin
 | Cloudflare `@cf/cloudflare/clairic` | 0.10 until 2026-12-01, then 0.24 | 0 |
 | Liquid `d1.2` | 0.02 | 0 |
 | Liquid `d1.2-ultra` | 0.042 | 0 |
+| SubQ `subq-snap-1.2`, `subq-snap-latest` | 0.04 | 0 |
 | Cloudflare `typesafe/jev` | 0.042 | 0 |
 
 Sources: [OpenAI Decisions pricing](https://developers.openai.com/api/docs/guides/decisions#pricing-and-availability), [OpenAI rates](https://developers.openai.com/api/docs/pricing), [OpenCode Go](https://opencode.ai/docs/console/go/), [TypeSafe models](https://docs.typesafe.ai/models), [Perplexity Decisions](https://docs.perplexity.ai/docs/decisions/quickstart#pricing), [Perplexity changelog](https://docs.perplexity.ai/docs/resources/changelog), [Clef](https://developers.cloudflare.com/workers-ai/models/clef/), [Clef Flash](https://developers.cloudflare.com/workers-ai/models/clef-flash/), [Clef-omni](https://developers.cloudflare.com/workers-ai/models/clef-omni/), [Clairic](https://developers.cloudflare.com/workers-ai/models/clairic/), [Cloudflare Jev](https://developers.cloudflare.com/ai/models/typesafe/jev/), [Liquid d1.2](https://docs.liquid.ai/lfm/models/d1). Aliases can move and public prices can change; explicit overrides take precedence. Perplexity's `pplx-decider-latest` now selects v1.3 and `pplx-decider-flash-latest` selects Flash v1.3; revalidate thresholds tuned on earlier models. Its [model names](https://docs.perplexity.ai/docs/decisions/quickstart#model-names) documentation maps the older v1/v1.1 IDs in the discovery catalog to v1.2 and bills them at its rate. New text model IDs may already be selected through settings, but this cost feature does not change image capability declarations.
@@ -332,6 +344,10 @@ The artificial **64-choice cap has been removed** from both runtime validation a
 | Cloudflare Clef Flash | 2–255 | [Official input schema](https://developers.cloudflare.com/workers-ai/models/clef-flash/schema-input.json) |
 | Cloudflare Clef-omni | 2–255 | [Official input schema](https://developers.cloudflare.com/workers-ai/models/clef-omni/schema-input.json) |
 | Liquid `d1.2`, `d1.2-ultra` | 2–255 | [Liquid Decisions reference](https://docs.liquid.ai/api/reference/decision-models/make-decisions) |
+| SubQ Snap | 2–255 | [Decisions API](https://docs.subq.ai/endpoints/decisions-api) |
+| Alibaba `decision-model` | 1–255 | [Decision Model API](https://www.alibabacloud.com/help/en/model-studio/decision-model-api) |
+| Fireworks Rune | Up to 208 | [System One decisions API](https://docs.fireworks.ai/api-reference/post-systemone) |
+| LiteLLM decision gateways | 2–255 on `/v1/decisions`; 1–255 on `/v1/systemone` | [LiteLLM decisions](https://docs.litellm.ai/docs/decisions); LiteLLM validates 1–128 questions and the choice range before calling a provider |
 | OpenCode Go decision models | Not independently verified for this route | Automatic batching stays off unless `providers["opencode-go"].maxChoices` is set from a verified endpoint contract |
 | Cloudflare-hosted Jev | Not independently verified | Do not assume direct-TypeSafe limits apply to every gateway |
 | Microsoft Decision-1 | Not specified in the fetched guide | [Foundry guide](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/how-to/use-foundry-models-microsoft-decision) |
@@ -530,7 +546,7 @@ The library exports `compareClassifiers(params, { settings, cwd, signal? })`. Ne
 
 Pass `images: ["photo.png"]`. Images are attached in order alongside state. OpenAI, Perplexity and Clef/Clef Flash support images. Cloudflare-hosted Jev and the built-in OpenRouter route are text-only in this package.
 
-Local image inputs are non-animated PNG/JPEG/WebP regular files inside the session cwd, with no symlink components or inline base64. Safe descriptor-based loading supports macOS (requires the OS `/usr/sbin/lsof`) and Linux (`/proc`). Images are fully decoded locally before upload. Per-route image limits come from the published contracts: eight on Perplexity and hosted Liquid, four on Clef and Clef-omni, eight on Microsoft per question, 16 on Inception and Mercury/Baseten OpenRouter adapters, 100 on HeyGen, 128 on GPT-6 Luna Decisions, and 128 as the package envelope. Each existing route keeps its documented byte and patch constraints; images are not silently resized. Text/JSON plus questions remain limited to 2 MiB, while the question count uses the documented envelope and each route's lower limit.
+Local image inputs are non-animated PNG/JPEG/WebP regular files inside the session cwd, with no symlink components or inline base64. Safe descriptor-based loading supports macOS (requires the OS `/usr/sbin/lsof`) and Linux (`/proc`). Images are fully decoded locally before upload. Per-route image limits come from the published contracts: eight on Perplexity and hosted Liquid, four on Clef and Clef-omni, four on SubQ Snap (4 MiB each, 8 MiB combined), eight on Microsoft per question, 16 on Inception and Mercury/Baseten OpenRouter adapters, 16 on Alibaba Decision Model, 100 on HeyGen, 128 on GPT-6 Luna Decisions, and 128 as the package envelope. Each existing route keeps its documented byte and patch constraints; images are not silently resized. Text/JSON plus questions remain limited to 2 MiB, while the question count uses the documented envelope and each route's lower limit.
 
 Named hosted URLs on OpenAI and on OpenRouter's documented Gemini/HeyGen Decisions models do not require local file loading. They are passed directly to the selected endpoint, never downloaded by this package; OpenRouter adapters place them in top-level `state` image parts and reject other placements. The provider must be able to access them and enforces remote image format/size limits; local byte/pixel validation cannot inspect them. URLs must use HTTP(S), with no credentials or fragment. Do not send sensitive URLs unless you intend to share them with that endpoint.
 
@@ -623,7 +639,7 @@ Clef-omni's official input schema establishes the hosted video contract used her
 
 ## Custom providers
 
-Like image-gen, `customProviders` adds a named endpoint and explicit model list. Supported protocols are `openai-decisions`, `openrouter-decisions`, `gemini-decisions`, `inception-decisions`, `parallel-decisions`, `local-system-one`, `perplexity-decisions`, `sarvam-system-one`, `system-one`, `liquid-system-one`, `cloudflare-system-one`, `cloudflare-clairic`, `openrouter-extractions`, `litellm-extraction`, and `microsoft-system-one` (Foundry resource root and API-key or Entra bearer authentication). A custom URL cannot make an arbitrary API compatible. Custom IDs must not shadow built-in provider/route IDs.
+Like image-gen, `customProviders` adds a named endpoint and explicit model list. Supported protocols are `openai-decisions`, `openrouter-decisions`, `gemini-decisions`, `inception-decisions`, `parallel-decisions`, `local-system-one`, `perplexity-decisions`, `sarvam-system-one`, `system-one`, `liquid-system-one`, `cloudflare-system-one`, `cloudflare-clairic`, `openrouter-extractions`, `litellm-extraction`, and `microsoft-system-one` (Foundry resource root and API-key or Entra bearer authentication); `subq-system-one`, `alibaba-system-one` and `fireworks-system-one` exist for custom endpoints that reproduce those verified wire contracts. A custom URL cannot make an arbitrary API compatible. Custom IDs must not shadow built-in provider/route IDs.
 
 ```json
 {
@@ -646,19 +662,30 @@ Custom endpoints use their route ID as the Pi stored-credential provider ID. The
 
 ### LiteLLM decision gateways
 
-LiteLLM documents both `POST /v1/decisions` and `POST /v1/systemone` with bearer virtual keys. Add the decision model to LiteLLM's `model_list`, then configure either protocol explicitly:
+LiteLLM serves decision models on `POST /v1/decisions` (OpenAI shape) and `POST /v1/systemone` (System One shape) with normal proxy virtual-key auth. Add the decision model to `model_list`; the client sends that deployment's `model_name` alias and LiteLLM resolves it to `litellm_params.model`. Aliases are operator-defined, so this package does not treat a backend model id as a universal alias.
+
+The built-in `litellm-decisions-api` route uses the OpenAI Decisions wire against `/v1/decisions`. It requires `providers.litellm.baseUrl` (for example `https://litellm.example/v1`) and `LITELLM_API_KEY` or a stored `litellm` credential. The `luna` entry in `/classifier list` is LiteLLM's own documentation example; select any `model_name` from your proxy without a package release:
 
 ```json
 {
   "pi-classifier": {
-    "default": { "provider": "litellm-decisions", "model": "luna" },
+    "default": { "provider": "litellm-decisions-api", "model": "my-decision-alias" }
+  }
+}
+```
+
+LiteLLM returns spend in `x-litellm-response-cost`, which is reported as `providerCost`; the token estimate is not replaced. LiteLLM validates 1–128 questions on both routes and 2–255 choice options on `/v1/decisions` before calling a provider, so the built-in route encodes 128 questions and 255 choices. Text-only payloads work on both routes. Image input depends on the selected upstream model and release, so the built-in route lists only a text model; declare images through a `customProviders` route for a model you have verified. The route uses the OpenAI Decisions wire, so OpenAI-only controls (`promptCache`, `conversation`, `imageDetail`) are forwarded as-is; a routed upstream that does not implement them may reject the request. For `/v1/systemone`, use `api: "system-one"` with the same base URL:
+
+```json
+{
+  "pi-classifier": {
+    "default": { "provider": "litellm-systemone", "model": "my-decision-alias" },
     "customProviders": {
-      "litellm-decisions": {
-        "api": "openai-decisions",
+      "litellm-systemone": {
+        "api": "system-one",
         "baseUrl": "https://litellm.example/v1",
-        "apiKey": "${LITELLM_VIRTUAL_KEY}",
-        "models": [{ "id": "luna", "input": ["text"] }],
-        "pricing": { "luna": { "inputPerMillion": 0.042, "outputPerMillion": 0 } },
+        "apiKey": "${LITELLM_API_KEY}",
+        "models": [{ "id": "my-decision-alias", "input": ["text"] }],
         "maxChoices": 255
       }
     }
@@ -666,7 +693,7 @@ LiteLLM documents both `POST /v1/decisions` and `POST /v1/systemone` with bearer
 }
 ```
 
-Because `litellm-decisions` is not a built-in route, it must be declared under `customProviders`; an unknown ID placed under `providers` is rejected. Use `"api": "system-one"` with `baseUrl: "https://litellm.example/v1"` to call `/v1/systemone` instead. The price above is illustrative; set it from your actual LiteLLM pricing. `maxChoices` must match the deployment's verified decision limit before choice batching. Text-only payloads fit both routes; LiteLLM image support depends on the selected upstream model and release, so declare image input only for a model you have verified. Custom gateways do not inherit bundled upstream prices.
+Set `maxChoices` from the deployment's verified limit before choice batching. Custom gateways do not inherit bundled upstream prices; set `pricing` from your actual LiteLLM rates.
 
 ### OpenRouter pricing and choice limits
 
@@ -687,6 +714,31 @@ The built-in `openrouter-api` route targets the documented `POST /api/v1/systemo
 ```
 
 The legacy `openrouter-api` System One route remains text-only in this package. Use `openrouter-decisions-api` for `POST /api/alpha/decisions` and `openrouter-extractions-api` for `POST /api/alpha/extractions`. Both are alpha contracts: media placement, question support and extraction field tiers are selected by model/provider capability registries, and `usage.cost` is reported as `providerCost` without being substituted for the token estimate.
+
+### Hosted Laya (layahost and Berget AI)
+
+The built-in `laya-api` route is a `local-system-one` transport that requires `baseUrl`; it always sends `model` and posts `v1/systemone`, so both hosts work by configuration:
+
+| Host | `baseUrl` | Documented model ids | Credential |
+| --- | --- | --- | --- |
+| layahost | `https://layahost.com` | `laya-auto`, `laya-english`, `laya-multilingual`, `jev-latest` alias; hosted `clef`, `clef-flash` | `LAYAHOST_API_KEY` |
+| Berget AI | `https://api.berget.ai` | `convaiinnovations/laya` (aliases `systemone-laya`, `laya-latest`), `Qwen/Qwen3.5-2B` (alias `systemone`), `Cloudflare/clef-flash` | Berget API key |
+
+```json
+{
+  "pi-classifier": {
+    "default": { "provider": "laya-api", "model": "laya-auto" },
+    "providers": {
+      "laya": {
+        "baseUrl": "https://layahost.com",
+        "apiKey": "${LAYAHOST_API_KEY}"
+      }
+    }
+  }
+}
+```
+
+The route sends `model`, `state`, and `noul`/`choice`/`score` questions, and accepts text/JSON only. layahost's Laya checkpoints read about 1,024 tokens per request and truncate longer text, so put the material that matters first; its hosted Clef models read 64K. Berget lists its System One models as evaluation/preview. Neither host's prices are bundled; configure `pricing` or treat cost as unknown.
 
 ## Native Durable entrypoint (`/durable`)
 
@@ -761,4 +813,4 @@ No provider calls are made by these commands. Live tests belong to the user:
 
 Provider schemas and previews can change; no live entitlement or model-accuracy claim is made by a local build.
 
-Sources: [Microsoft Decision-1.1](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/how-to/use-foundry-models-microsoft-decision), [OpenAI Decisions](https://developers.openai.com/api/docs/guides/decisions), [OpenRouter Decisions](https://openrouter.ai/docs/guides/features/decisions), [OpenRouter multimodal contracts](https://openrouter.ai/docs/guides/community/multimodal-decisions), [OpenRouter Extractions](https://openrouter.ai/docs/guides/community/extractions), [Vercel Decisions](https://vercel.com/docs/ai-gateway/sdks-and-apis/openai-decisions), [Gemini Decisions API](https://aistudio.google.com/docs/decisions-api), [Inception Decisions](https://docs.inceptionlabs.ai/capabilities/decisions), [Parallel Decisions](https://docs.parallel.ai/decisions/decisions-quickstart), [Perplexity Decisions](https://docs.perplexity.ai/docs/decisions/decisions), [Sarvam Decisions](https://docs.sarvam.ai/api-reference/decisions/systemone), [TypeSafe images](https://docs.typesafe.ai/images), [TypeSafe box](https://docs.typesafe.ai/primitives/box), [Liquid decisions](https://docs.liquid.ai/api/guides/decisions), [Liquid open weights](https://docs.liquid.ai/lfm/models/decision-models), [Cloudflare Clef](https://developers.cloudflare.com/workers-ai/models/clef/), [Cloudflare Clairic](https://developers.cloudflare.com/workers-ai/models/clairic/), [LiteLLM decisions](https://docs.litellm.ai/docs/decisions), [LiteLLM extraction](https://docs.litellm.ai/docs/extraction), [Cloudflare AI Gateway REST API](https://developers.cloudflare.com/ai-gateway/usage/rest-api/).
+Sources: [Microsoft Decision-1.1](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/how-to/use-foundry-models-microsoft-decision), [OpenAI Decisions](https://developers.openai.com/api/docs/guides/decisions), [OpenRouter Decisions](https://openrouter.ai/docs/guides/features/decisions), [OpenRouter multimodal contracts](https://openrouter.ai/docs/guides/community/multimodal-decisions), [OpenRouter Extractions](https://openrouter.ai/docs/guides/community/extractions), [Vercel Decisions](https://vercel.com/docs/ai-gateway/sdks-and-apis/openai-decisions), [Gemini Decisions API](https://aistudio.google.com/docs/decisions-api), [Inception Decisions](https://docs.inceptionlabs.ai/capabilities/decisions), [Inception wind-down](https://docs.inceptionlabs.ai/support/wind-down), [Parallel Decisions](https://docs.parallel.ai/decisions/decisions-quickstart), [Perplexity Decisions](https://docs.perplexity.ai/docs/decisions/decisions), [Sarvam Decisions](https://docs.sarvam.ai/api-reference/decisions/systemone), [TypeSafe images](https://docs.typesafe.ai/images), [TypeSafe box](https://docs.typesafe.ai/primitives/box), [Liquid decisions](https://docs.liquid.ai/api/guides/decisions), [Liquid open weights](https://docs.liquid.ai/lfm/models/decision-models), [Cloudflare Clef](https://developers.cloudflare.com/workers-ai/models/clef/), [Cloudflare Clairic](https://developers.cloudflare.com/workers-ai/models/clairic/), [LiteLLM decisions](https://docs.litellm.ai/docs/decisions), [LiteLLM extraction](https://docs.litellm.ai/docs/extraction), [SubQ Decisions API](https://docs.subq.ai/endpoints/decisions-api), [SubQ models and pricing](https://docs.subq.ai/using-the-api/models), [SubQ rate limits](https://docs.subq.ai/using-the-api/rate-limits), [Alibaba Decision Model API](https://www.alibabacloud.com/help/en/model-studio/decision-model-api), [Fireworks System One](https://docs.fireworks.ai/api-reference/post-systemone), [layahost docs](https://layahost.com/docs), [Berget System One](https://berget.ai/en/blog/systemone-launch), [Cloudflare AI Gateway REST API](https://developers.cloudflare.com/ai-gateway/usage/rest-api/).

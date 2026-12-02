@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Added `subq-api` for SubQ Snap (`subq-snap-1.2`, `subq-snap-latest`) on `POST /v1/systemone` with the provider's `{mediaType, base64}` image objects, 128-question / 4-image / 384K-token limits, 4 MiB per image and 8 MiB combined, and the current $0.04 per million input-token rate.
+- Added `alibaba-api` for Model Studio `decision-model` on `/compatible-mode/v1/systemone`. The route requires an operator-configured workspace gateway `baseUrl`, reuses `DASHSCOPE_API_KEY`, sends Alibaba's `image`/`images` data-URL entries, and encodes 16 questions, 16 request images and the 268,288-token context. `decision-model-preview` is not shipped.
+- Added `fireworks-api` for the public Serverless `accounts/fireworks/models/rune` System One model on `/inference/v1/systemone`, text-only, with 256-question and 208-choice limits. The private-preview router id is not shipped.
+- Added the built-in `litellm-decisions-api` route for LiteLLM `/v1/decisions` with operator-defined `model_name` aliases, `LITELLM_API_KEY`, `x-litellm-response-cost` reported as `providerCost`, and LiteLLM's validated 128-question / 255-choice ceiling. The README documents the `/v1/systemone` custom-provider form and hosted Laya on layahost and Berget AI.
+- Marked the Inception `mercury-decide` built-in and both `inception/mercury-decide` OpenRouter rows with the documented 2026-12-28 shutdown; `/classifier list` now annotates lifecycle dates, and the routes remain selectable until the deadline.
+
 - Added `opencode-go-api` using OpenCode Go's official System One endpoint, Pi's `opencode-go` stored API-key credential or `OPENCODE_API_KEY`, and the documented `jev-1.14`, `gemini-decision-1`, and `gpt-6-luna-decision` models. The route exposes text/JSON bool, choice and score decisions with bundled public prices and the documented GPT-6-Luna long-context multiplier.
 - Added verified built-in routes for Vercel AI Gateway, Google Gemini Decision 1, Inception Mercury Decide, Parallel Decisions, OpenRouter alpha Decisions and Extractions, LiteLLM extraction, and self-hosted llama.cpp/vLLM/Strands/Laya/Nimble System One runtimes with explicit capability tiers.
 - Added Microsoft Foundry Decision-1.1 image assets and Entra bearer auth, TypeSafe long context, Liquid JSON `path` metadata, Clairic image rotation, OpenAI native `input_json`/boolean choices/score descriptions/image detail/prompt-cache controls, and per-route question/media limits.

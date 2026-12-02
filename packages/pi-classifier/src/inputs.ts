@@ -75,7 +75,7 @@ export async function prepareInput(
         ? sarvamQuestions
         : route.api === "inception-decisions"
           ? [...coreQuestions, "extract"]
-          : ["gemini-decisions", "parallel-decisions", "local-system-one"].includes(route.api)
+          : ["gemini-decisions", "parallel-decisions", "local-system-one", "subq-system-one", "alibaba-system-one", "fireworks-system-one"].includes(route.api)
             ? coreQuestions
             : openRouter
               ? openRouterQuestions
@@ -112,6 +112,7 @@ export async function prepareInput(
       throw new ClassifierError("input", "locate requires a string state. Offsets are defined only for text.");
   }
   const clef = route.api === "cloudflare-system-one" && route.images;
+  const tightImages = clef || route.api === "subq-system-one";
   const liquid = route.api === "liquid-system-one";
   if (imageCount > route.limits.maxImages)
     throw new ClassifierError("input", "The selected route accepts at most " + route.limits.maxImages + " images in this package.");
@@ -153,7 +154,7 @@ export async function prepareInput(
   ];
   for (const entry of sources) {
     cancelled(signal);
-    const maxBytes = (clef ? 4 : 5) * 1024 * 1024;
+    const maxBytes = (tightImages ? 4 : 5) * 1024 * 1024;
     let image: PreparedLocalImage;
     let id: string | undefined;
     if ("memory" in entry) {
@@ -168,7 +169,7 @@ export async function prepareInput(
       if (typeof source !== "string") id = source.id;
     }
     totalBytes += Buffer.byteLength(image.data, "base64");
-    if (totalBytes > (clef ? 8 : 10) * 1024 * 1024)
+    if (totalBytes > (tightImages ? 8 : 10) * 1024 * 1024)
       throw new ClassifierError("input", "Images exceed the selected route's total upload byte limit.");
     if (route.api === "microsoft-system-one" && image.mimeType === "image/webp")
       throw new ClassifierError("input", "Microsoft Foundry Decision-1.1 image assets accept PNG and JPEG only.");

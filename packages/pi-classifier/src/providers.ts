@@ -61,6 +61,12 @@ export async function classifyWithProvider(
       return classifySarvam(route, input, apiKey, signal);
     case "system-one":
       return classifySystemOne(route, input, apiKey, signal);
+    case "subq-system-one":
+      return classifySubQ(route, input, apiKey, signal);
+    case "alibaba-system-one":
+      return classifyAlibaba(route, input, apiKey, signal);
+    case "fireworks-system-one":
+      return classifyFireworks(route, input, apiKey, signal);
     case "liquid-system-one":
       return classifyLiquid(route, input, apiKey, signal);
     case "microsoft-system-one":
@@ -1796,6 +1802,108 @@ async function classifySystemOne(
   return finish(
     route,
     parseTypedAnswers(TYPESAFE_LABEL, body.answers, input.questions),
+    body.usage,
+    requestId,
+  );
+}
+
+/* SubQ Snap --------------------------------------------------------------- */
+
+const SUBQ_LABEL = "SubQ Snap";
+
+async function classifySubQ(
+  route: ResolvedModel,
+  input: PreparedInput,
+  apiKey: string,
+  signal?: AbortSignal,
+): Promise<ClassifierResult> {
+  const payload: Record<string, unknown> = {
+    model: route.model,
+    state: input.state,
+    questions: systemOneQuestions(input.questions, false),
+  };
+  if (input.images.length > 0)
+    payload.images = input.images.map((image) => {
+      if ("url" in image)
+        throw new ClassifierError("capability", "SubQ accepts inline image bytes only.");
+      return { mediaType: image.mimeType, base64: image.data };
+    });
+  const { body, requestId } = await postJson(route, "v1/systemone", payload, apiKey, signal);
+  if (!isRecord(body)) fail(SUBQ_LABEL + " returned an unexpected response.");
+  return finish(
+    route,
+    parseTypedAnswers(SUBQ_LABEL, body.answers, input.questions),
+    body.usage,
+    requestId,
+  );
+}
+
+/* Alibaba Model Studio Decision Model ------------------------------------ */
+
+const ALIBABA_LABEL = "Alibaba Decision Model";
+
+async function classifyAlibaba(
+  route: ResolvedModel,
+  input: PreparedInput,
+  apiKey: string,
+  signal?: AbortSignal,
+): Promise<ClassifierResult> {
+  const payload: Record<string, unknown> = {
+    model: route.model,
+    state: input.state,
+    questions: systemOneQuestions(input.questions, false),
+  };
+  if (input.images.length > 0) {
+    // Alibaba takes its own `image`/`images` entries whose `url` accepts a Base64 data URL.
+    const images = input.images.map((image) => {
+      if ("url" in image)
+        throw new ClassifierError("capability", "Alibaba Decision Model requires local image data.");
+      return { url: imageUrl(image) };
+    });
+    if (images.length === 1) payload.image = images[0];
+    else payload.images = images;
+  }
+  const { body, requestId } = await postJson(
+    route,
+    "compatible-mode/v1/systemone",
+    payload,
+    apiKey,
+    signal,
+  );
+  if (!isRecord(body)) fail(ALIBABA_LABEL + " returned an unexpected response.");
+  return finish(
+    route,
+    parseTypedAnswers(ALIBABA_LABEL, body.answers, input.questions),
+    body.usage,
+    requestId,
+  );
+}
+
+/* Fireworks Rune ---------------------------------------------------------- */
+
+const FIREWORKS_LABEL = "Fireworks System One";
+
+async function classifyFireworks(
+  route: ResolvedModel,
+  input: PreparedInput,
+  apiKey: string,
+  signal?: AbortSignal,
+): Promise<ClassifierResult> {
+  const { body, requestId } = await postJson(
+    route,
+    "systemone",
+    {
+      model: route.model,
+      state: input.state,
+      questions: systemOneQuestions(input.questions, false),
+    },
+    apiKey,
+    signal,
+  );
+  if (!isRecord(body)) fail(FIREWORKS_LABEL + " returned an unexpected response.");
+  return finish(
+    route,
+    parseTypedAnswers(FIREWORKS_LABEL, body.answers, input.questions),
     body.usage,
     requestId,
   );

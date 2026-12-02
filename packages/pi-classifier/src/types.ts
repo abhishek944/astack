@@ -13,7 +13,10 @@ export type ApiStyle =
   | "cloudflare-clairic"
   | "openrouter-extractions"
   | "litellm-extraction"
-  | "microsoft-system-one";
+  | "microsoft-system-one"
+  | "subq-system-one"
+  | "alibaba-system-one"
+  | "fireworks-system-one";
 
 /** Explicit references are resolved only from the request's named images. */
 export type ImageReference = { $image: string };
@@ -208,6 +211,8 @@ export interface ModelDefinition {
   name?: string;
   input?: ("text" | "image" | "audio" | "video")[];
   box?: boolean;
+  /** ISO date after which the provider stops serving this model; the route stays selectable until then. */
+  shutdown?: string;
 }
 
 /** USD per million tokens. Cache counts, when reported, are part of input tokens. */

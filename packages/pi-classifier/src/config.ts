@@ -87,7 +87,7 @@ export const BUILT_INS = [
     envVar: "OPENROUTER_API_KEY",
     models: [
       { id: "cloudflare/clairic", input: ["text", "image"] },
-      { id: "inception/mercury-decide", input: ["text"] },
+      { id: "inception/mercury-decide", input: ["text"], shutdown: "2026-12-28" },
       { id: "liquid/d1.2", input: ["text", "image"] },
       { id: "liquid/d1.2-ultra", input: ["text", "image"] },
       { id: "perplexity/pplx-decider-v1.3", input: ["text"] },
@@ -103,6 +103,16 @@ export const BUILT_INS = [
     credentialProvider: "litellm",
     envVar: "LITELLM_API_KEY",
     models: [{ id: "clairic", input: ["text", "image"] }],
+  },
+  {
+    id: "litellm",
+    route: "litellm-decisions-api",
+    api: "openai-decisions",
+    baseUrl: "",
+    credentialProvider: "litellm",
+    envVar: "LITELLM_API_KEY",
+    // The declared alias is LiteLLM's own documentation example; any proxy model_name resolves.
+    models: [{ id: "luna", input: ["text"] }],
   },
   {
     id: "microsoft",
@@ -180,7 +190,7 @@ export const BUILT_INS = [
     baseUrl: "https://api.inceptionlabs.ai/v1",
     credentialProvider: "inception",
     envVar: "INCEPTION_API_KEY",
-    models: [{ id: "mercury-decide", input: ["text", "image"] }],
+    models: [{ id: "mercury-decide", input: ["text", "image"], shutdown: "2026-12-28" }],
   },
   {
     id: "parallel",
@@ -208,6 +218,37 @@ export const BUILT_INS = [
       { id: "pplx-decider-v1.1-27b", input: ["text", "image"] },
       { id: "pplx-decider-v1-27b", input: ["text", "image"] },
     ],
+  },
+  {
+    id: "subq",
+    route: "subq-api",
+    api: "subq-system-one",
+    baseUrl: "https://api.subq.ai",
+    credentialProvider: "subq",
+    envVar: "SUBQ_API_KEY",
+    models: [
+      { id: "subq-snap-1.2", input: ["text", "image"] },
+      { id: "subq-snap-latest", input: ["text", "image"] },
+    ],
+  },
+  {
+    id: "dashscope",
+    route: "alibaba-api",
+    api: "alibaba-system-one",
+    // Decision Model endpoints are workspace- and region-scoped; the operator supplies the gateway host.
+    baseUrl: "",
+    credentialProvider: "dashscope",
+    envVar: "DASHSCOPE_API_KEY",
+    models: [{ id: "decision-model", input: ["text", "image"] }],
+  },
+  {
+    id: "fireworks",
+    route: "fireworks-api",
+    api: "fireworks-system-one",
+    baseUrl: "https://api.fireworks.ai/inference/v1",
+    credentialProvider: "fireworks",
+    envVar: "FIREWORKS_API_KEY",
+    models: [{ id: "accounts/fireworks/models/rune", input: ["text"] }],
   },
   {
     id: "liquid",
@@ -281,7 +322,7 @@ export const BUILT_INS = [
       { id: "microsoft/microsoft-decision-1.1", input: ["text", "image"] },
       { id: "cloudflare/clef-flash", input: ["text", "image"] },
       { id: "cloudflare/clef-omni", input: ["text", "image", "audio", "video"] },
-      { id: "inception/mercury-decide", input: ["text", "image"] },
+      { id: "inception/mercury-decide", input: ["text", "image"], shutdown: "2026-12-28" },
       { id: "liquid/d1.2", input: ["text", "image"] },
       { id: "liquid/d1.2-ultra", input: ["text", "image"] },
       { id: "openai/gpt-6-luna-decisions", input: ["text", "image"] },
@@ -381,8 +422,17 @@ export function openRouterDecisionCapabilities(model: string): OpenRouterDecisio
 }
 
 function builtInLimits(api: ApiStyle, provider: string | undefined, model: string): RouteLimits {
-  if (api === "openai-decisions")
+  if (api === "openai-decisions") {
+    // LiteLLM validates 1-128 questions on both decision routes before calling a provider.
+    if (provider === "litellm") return { ...DEFAULT_LIMITS, maxQuestions: 128 };
     return { ...DEFAULT_LIMITS, maxQuestions: 400 };
+  }
+  if (api === "subq-system-one")
+    return { ...DEFAULT_LIMITS, maxQuestions: 128, maxImages: 4, maxAudio: 0, maxVideo: 0 };
+  if (api === "alibaba-system-one")
+    return { ...DEFAULT_LIMITS, maxQuestions: 16, maxImages: 16, maxAudio: 0, maxVideo: 0 };
+  if (api === "fireworks-system-one")
+    return { ...DEFAULT_LIMITS, maxQuestions: 256, maxImages: 0, maxAudio: 0, maxVideo: 0 };
   if (api === "openrouter-extractions") {
     const caps = openRouterExtractionCapabilities(model);
     return { ...DEFAULT_LIMITS, maxImages: caps.maxImages, maxAudio: 0, maxVideo: 0 };
@@ -660,6 +710,9 @@ export function resolveModel(
       "openrouter-extractions",
       "litellm-extraction",
       "microsoft-system-one",
+      "subq-system-one",
+      "alibaba-system-one",
+      "fireworks-system-one",
     ].includes(api)
   )
     return configuration("Unsupported classifier API protocol.");
@@ -720,7 +773,7 @@ export function resolveModel(
       "/ai";
   if (!baseUrl)
     return configuration(
-      "The selected provider requires a baseUrl. Microsoft uses your Foundry resource endpoint; local runtimes use your server URL.",
+      "The selected provider requires a baseUrl. Microsoft uses your Foundry resource endpoint, Alibaba uses your Model Studio workspace gateway host, and local runtimes use your server URL.",
     );
   const timeout = settings.requestTimeoutMs ?? 30_000;
   if (!Number.isInteger(timeout) || timeout < 100 || timeout > 300_000)
@@ -869,12 +922,33 @@ function knownMaxChoices(route: ResolvedModel): number | undefined {
     route.provider === "liquid" &&
     route.baseUrl === "https://api.liquid.ai/decisions/v1" &&
     ["d1.2", "d1.2-ultra"].includes(route.model);
+  const subq =
+    route.provider === "subq" &&
+    route.baseUrl === "https://api.subq.ai" &&
+    ["subq-snap-1.2", "subq-snap-latest"].includes(route.model);
+  const alibaba =
+    route.api === "alibaba-system-one" &&
+    route.provider === "dashscope" &&
+    route.model === "decision-model";
+  const fireworks =
+    route.provider === "fireworks" &&
+    route.baseUrl === "https://api.fireworks.ai/inference/v1" &&
+    route.model === "accounts/fireworks/models/rune";
+  const litellm = route.route === "litellm-decisions-api";
+  if (subq || alibaba || litellm) return 255;
+  if (fireworks) return 208;
   return directJev || sarvam || openai || perplexity || clef || liquid ? 255 : undefined;
 }
 
 export function listModels(settings: ClassifierSettings): string {
   const lines = BUILT_INS.flatMap((provider) =>
-    provider.models.map((model) => provider.route + "  " + model.id),
+    provider.models.map(
+      (model: ModelDefinition) =>
+        provider.route +
+        "  " +
+        model.id +
+        (model.shutdown ? "  (shuts down " + model.shutdown + ")" : ""),
+    ),
   );
   for (const [id, provider] of Object.entries(settings.customProviders ?? {})) {
     if (Array.isArray(provider?.models))
