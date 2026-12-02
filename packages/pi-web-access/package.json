@@ -1,7 +1,7 @@
 {
-  "name": "pi-web-access",
-  "version": "0.48.0",
-  "description": "Web search, URL fetching, GitHub repo cloning, PDF extraction, YouTube video understanding, and local video analysis for Pi coding agent. Supports OpenAI, Brave, Parallel, TinyFish, Searchinfinity, Querit, Tavily, Firecrawl, Crawl4AI, Jina, Kagi, Ollama, AnySearch, You.com, SearXNG, degoog, Exa, Perplexity, Gemini, Kimi, Mistral, Tabstack, and custom search providers set in config.",
+  "name": "@abhishek944/pi-web-access",
+  "version": "0.1.0",
+  "description": "Astack-maintained fork of pi-web-access with embedded Pi-session MCP. Web search, URL fetching, GitHub repo cloning, PDF extraction, YouTube video understanding, and local video analysis for Pi coding agent. Supports OpenAI, Brave, Parallel, TinyFish, Searchinfinity, Querit, Tavily, Firecrawl, Crawl4AI, Jina, Kagi, Ollama, AnySearch, You.com, SearXNG, degoog, Exa, Perplexity, Gemini, Kimi, Mistral, Tabstack, and custom search providers set in config.",
   "type": "module",
   "exports": {
     "./pi-mcp": {
@@ -44,16 +44,21 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/nicobailon/pi-web-access.git"
+    "url": "https://github.com/abhishek944/astack.git",
+    "directory": "packages/pi-web-access"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "bugs": {
-    "url": "https://github.com/nicobailon/pi-web-access/issues"
+    "url": "https://github.com/abhishek944/astack/issues"
   },
-  "homepage": "https://github.com/nicobailon/pi-web-access#readme",
+  "homepage": "https://github.com/abhishek944/astack/tree/main/packages/pi-web-access#readme",
   "files": [
     "dist",
     "*.ts",
     "CHANGELOG.md",
+    "ASTACK.md",
     "SECURITY.md",
     "docs/pi-mcp.md",
     "banner.png",

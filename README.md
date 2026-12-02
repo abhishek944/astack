@@ -50,7 +50,7 @@ The tables below list the current source-of-record surface: registered tool name
 
 ### External globally configured packages
 
-`pi-web-access` source is maintained in `packages/pi-web-access` as the existing third-party fork, outside first-party npm publication. See its [provenance and contribution contract](packages/pi-web-access/ASTACK.md). The current global npm installation is unchanged; setup does not replace it. `@narumitw/pi-usage` remains an external global package.
+`pi-web-access` source is maintained in `packages/pi-web-access` as the existing third-party fork, distributed separately as `@abhishek944/pi-web-access` with an independent version starting at `0.1.0` and the standard Astack release workflow. See its [provenance and contribution contract](packages/pi-web-access/ASTACK.md). The current global npm installation is unchanged; setup does not replace it. `@narumitw/pi-usage` remains an external global package.
 
 | Package | Runtime tools | Slash commands | Bundled skills | Notes and gates |
 |---|---|---|---|---|

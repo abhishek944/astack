@@ -31,6 +31,7 @@ const allowedPackages = new Set([
   "pi-schedulers",
   "pi-tasks",
   "pi-visuals",
+  "pi-web-access",
 ]);
 
 const usage = `Usage: node scripts/release-status.mjs [options]
@@ -690,14 +691,10 @@ async function checkPackage(packageName, options, gitState, remote, packCap) {
 }
 
 async function makeReport(options) {
-  if (options.package === "pi-web-access") {
-    throw new Error("pi-web-access is a maintained third-party fork, excluded from Astack publishing; see packages/pi-web-access/ASTACK.md");
-  }
   const gitState = globalGitState();
   const remote = remoteMainState(options);
   const packCap = packCapability(options);
-  // The upstream npm identity is preserved; owning a GitHub fork is not npm publish authority.
-  const directories = readdirSync(packagesDir).filter((name) => name !== "pi-web-access").sort();
+  const directories = readdirSync(packagesDir).sort();
   const selected = options.package ? [options.package] : directories;
   if (options.package && !selected.every((name) => existsSync(join(root, "packages", name, "package.json")))) {
     throw new Error(`unknown package: ${options.package}`);
