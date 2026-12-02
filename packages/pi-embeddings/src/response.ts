@@ -277,3 +277,155 @@ export function parseCloudflareBatchResponse(args: {
     },
   };
 }
+
+const orderedVectorsResponseSchema = Type.Object({
+  model: Type.Optional(Type.String({ minLength: 1 })),
+  data: Type.Array(
+    Type.Object({
+      index: Type.Integer({ minimum: 0 }),
+      embedding: Type.Array(Type.Number()),
+    })
+  ),
+});
+
+const voyageUsageSchema = Type.Object({ total_tokens: Type.Integer({ minimum: 0 }) });
+const promptTokensUsageSchema = Type.Object({
+  prompt_tokens: Type.Optional(Type.Integer({ minimum: 0 })),
+});
+
+/**
+ * Ordered one-vector-per-input response for providers that report usage under their own field names
+ * or not at all. The declared dimension is enforced, so an unexpected vector length fails closed.
+ */
+function parseOrderedVectors(args: {
+  response: unknown;
+  space: EmbeddingSpace;
+  expectedModels: readonly string[];
+  expectedCount: number;
+  providerReportedInputTokens: number | null;
+}): ProviderBatchResult {
+  if (!Value.Check(orderedVectorsResponseSchema, args.response))
+    throw new EmbeddingsError('provider-response-invalid', { knownUsage: {} });
+  const parsed = args.response;
+  const knownUsage = {
+    providerReportedInputTokens: args.providerReportedInputTokens,
+    preparedInputTokens: null,
+  };
+  const fail = (
+    code: 'provider-response-mismatch' | 'vector-invalid' | 'vector-zero'
+  ): never => {
+    throw new EmbeddingsError(code, { knownUsage });
+  };
+  if (parsed.model !== undefined && !args.expectedModels.includes(parsed.model))
+    fail('provider-response-mismatch');
+  const ordered = [...parsed.data].sort((left, right) => left.index - right.index);
+  if (ordered.length !== args.expectedCount || ordered.some((item, index) => item.index !== index))
+    fail('provider-response-mismatch');
+  let vectors: number[][];
+  try {
+    vectors = ordered.map((item) => normalizeVector(item.embedding, dimensionsOf(args.space)));
+  } catch (error) {
+    if (error instanceof EmbeddingsError)
+      fail(error.code === 'vector-zero' ? 'vector-zero' : 'vector-invalid');
+    throw error;
+  }
+  return {
+    vectors,
+    usage: {
+      providerReportedInputTokens: args.providerReportedInputTokens,
+      preparedInputTokens: null,
+      billedTokens: null,
+    },
+  };
+}
+
+const usageField = (response: unknown, field: string): unknown => {
+  if (typeof response !== 'object' || response === null || Array.isArray(response)) return undefined;
+  const usage = (response as Record<string, unknown>).usage;
+  if (typeof usage !== 'object' || usage === null || Array.isArray(usage)) return undefined;
+  return (usage as Record<string, unknown>)[field];
+};
+
+/** Voyage reports `usage.total_tokens` rather than an OpenAI `prompt_tokens` count. */
+export function parseVoyageBatchResponse(args: {
+  response: unknown;
+  space: EmbeddingSpace;
+  expectedModels: readonly string[];
+  expectedCount: number;
+}): ProviderBatchResult {
+  const usage: unknown = (() => {
+    const holder = usageField(args.response, 'total_tokens');
+    return holder === undefined ? undefined : { total_tokens: holder };
+  })();
+  if (!Value.Check(voyageUsageSchema, usage))
+    throw new EmbeddingsError('provider-response-invalid', { knownUsage: {} });
+  return parseOrderedVectors({ ...args, providerReportedInputTokens: usage.total_tokens });
+}
+
+/** Hetzner documents no embedding usage payload, so a missing count stays explicitly unknown. */
+export function parseOptionalUsageBatchResponse(args: {
+  response: unknown;
+  space: EmbeddingSpace;
+  expectedModels: readonly string[];
+  expectedCount: number;
+}): ProviderBatchResult {
+  const reported = usageField(args.response, 'prompt_tokens');
+  const usage: unknown = reported === undefined ? undefined : { prompt_tokens: reported };
+  if (usage !== undefined && !Value.Check(promptTokensUsageSchema, usage))
+    throw new EmbeddingsError('provider-response-invalid', { knownUsage: {} });
+  const tokens = Value.Check(promptTokensUsageSchema, usage) ? (usage.prompt_tokens ?? null) : null;
+  return parseOrderedVectors({ ...args, providerReportedInputTokens: tokens });
+}
+
+const cohereResponseSchema = Type.Object({
+  embeddings: Type.Object({
+    float: Type.Array(Type.Array(Type.Number())),
+  }),
+  meta: Type.Optional(
+    Type.Object({
+      billed_units: Type.Optional(
+        Type.Object({ input_tokens: Type.Optional(Type.Number({ minimum: 0 })) })
+      ),
+      tokens: Type.Optional(
+        Type.Object({ input_tokens: Type.Optional(Type.Number({ minimum: 0 })) })
+      ),
+    })
+  ),
+});
+
+/**
+ * Cohere `/v2/embed` returns embeddings grouped by type in input order and echoes no model id.
+ * Only the requested float vectors are accepted; the count and declared dimension are enforced.
+ */
+export function parseCohereBatchResponse(args: {
+  response: unknown;
+  space: EmbeddingSpace;
+  expectedCount: number;
+}): ProviderBatchResult {
+  if (!Value.Check(cohereResponseSchema, args.response))
+    throw new EmbeddingsError('provider-response-invalid', { knownUsage: {} });
+  const parsed = args.response;
+  const billed = parsed.meta?.tokens?.input_tokens ?? parsed.meta?.billed_units?.input_tokens ?? null;
+  const providerReportedInputTokens = billed === null ? null : Math.round(billed);
+  const knownUsage = { providerReportedInputTokens, preparedInputTokens: null };
+  const fail = (
+    code: 'provider-response-mismatch' | 'vector-invalid' | 'vector-zero'
+  ): never => {
+    throw new EmbeddingsError(code, { knownUsage });
+  };
+  if (parsed.embeddings.float.length !== args.expectedCount) fail('provider-response-mismatch');
+  let vectors: number[][];
+  try {
+    vectors = parsed.embeddings.float.map((vector) =>
+      normalizeVector(vector, dimensionsOf(args.space))
+    );
+  } catch (error) {
+    if (error instanceof EmbeddingsError)
+      fail(error.code === 'vector-zero' ? 'vector-zero' : 'vector-invalid');
+    throw error;
+  }
+  return {
+    vectors,
+    usage: { providerReportedInputTokens, preparedInputTokens: null, billedTokens: null },
+  };
+}

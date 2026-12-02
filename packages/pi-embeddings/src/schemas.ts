@@ -25,14 +25,96 @@ export const EMBEDDING_ROUTE_IDS = [
   'vertex',
   'opencode',
   'opencode-go',
+  'voyage',
+  'cohere',
+  'jina',
+  'dashscope',
+  'hetzner',
 ] as const;
 export type EmbeddingRouteId = (typeof EMBEDDING_ROUTE_IDS)[number];
 export type OpenCodeRouteId = Extract<EmbeddingRouteId, 'opencode' | 'opencode-go'>;
+
+/** OpenAI text embeddings documented with 8192 max input tokens, 2048 inputs and 300000 tokens. */
+export const OPENAI_EMBEDDING_MODELS = [
+  'text-embedding-3-small',
+  'text-embedding-3-large',
+] as const;
+export type OpenAiEmbeddingModel = (typeof OPENAI_EMBEDDING_MODELS)[number];
+/** Documented default output dimensions for the declared OpenAI text models. */
+export const OPENAI_EMBEDDING_DIMENSIONS = Object.freeze({
+  'text-embedding-3-small': 1536,
+  'text-embedding-3-large': 3072,
+} as const satisfies Record<OpenAiEmbeddingModel, number>);
 
 export const GATEWAY_EMBEDDING_MODELS = [
   'text-embedding-3-small',
   'openai/text-embedding-3-small',
 ] as const;
+
+/**
+ * Voyage declares the four general-purpose 4-series models as one shared embedding space. The
+ * descriptor still records the model that generated each vector; `voyage-code-4` is not covered by
+ * that compatibility statement and is therefore not treated as shared with the 4 series.
+ */
+export const VOYAGE_EMBEDDING_MODELS = [
+  'voyage-4-large',
+  'voyage-4',
+  'voyage-4-lite',
+  'voyage-code-4',
+] as const;
+export type VoyageEmbeddingModel = (typeof VOYAGE_EMBEDDING_MODELS)[number];
+export const VOYAGE_EMBEDDING_DIMENSIONS = [256, 512, 1024, 2048] as const;
+export type VoyageEmbeddingDimension = (typeof VOYAGE_EMBEDDING_DIMENSIONS)[number];
+export const DEFAULT_VOYAGE_DIMENSIONS: VoyageEmbeddingDimension = 1024;
+export const VOYAGE_INPUT_TYPES = ['document', 'query'] as const;
+export type VoyageInputType = (typeof VOYAGE_INPUT_TYPES)[number];
+
+/** Cohere Embed 5 documents Pro and Fast as sharing one embedding space. */
+export const COHERE_EMBEDDING_MODELS = ['embed-v5.0-pro', 'embed-v5.0-fast'] as const;
+export type CohereEmbeddingModel = (typeof COHERE_EMBEDDING_MODELS)[number];
+export const COHERE_EMBEDDING_DIMENSIONS = [256, 512, 768, 1024, 1536, 2048] as const;
+export type CohereEmbeddingDimension = (typeof COHERE_EMBEDDING_DIMENSIONS)[number];
+export const DEFAULT_COHERE_DIMENSIONS: CohereEmbeddingDimension = 2048;
+export const COHERE_INPUT_TYPES = [
+  'search_document',
+  'search_query',
+  'classification',
+  'clustering',
+] as const;
+export type CohereInputType = (typeof COHERE_INPUT_TYPES)[number];
+
+/** Jina v5 text models; the multimodal v5 Omni family is deliberately not declared here. */
+export const JINA_EMBEDDING_MODELS = [
+  'jina-embeddings-v5-text-small',
+  'jina-embeddings-v5-text-nano',
+] as const;
+export type JinaEmbeddingModel = (typeof JINA_EMBEDDING_MODELS)[number];
+/** Documented Matryoshka sizes per model; the 1024 ceiling is the API-wide maximum. */
+export const JINA_EMBEDDING_DIMENSIONS: Readonly<Record<JinaEmbeddingModel, readonly number[]>> = Object.freeze({
+  'jina-embeddings-v5-text-small': [32, 64, 128, 256, 512, 1024],
+  'jina-embeddings-v5-text-nano': [32, 64, 128, 256, 512, 768],
+});
+export const JINA_EMBEDDING_TASKS = [
+  'retrieval.passage',
+  'retrieval.query',
+  'text-matching',
+  'clustering',
+  'classification',
+] as const;
+export type JinaEmbeddingTask = (typeof JINA_EMBEDDING_TASKS)[number];
+
+/** Alibaba Model Studio qwen3.7 text embedding through the OpenAI-compatible endpoint. */
+export const DASHSCOPE_EMBEDDING_MODELS = ['qwen3.7-text-embedding'] as const;
+export type DashScopeEmbeddingModel = (typeof DASHSCOPE_EMBEDDING_MODELS)[number];
+/** The model overview and parameter reference disagree on 1536/2048, so they are not declared. */
+export const DASHSCOPE_EMBEDDING_DIMENSIONS = [64, 128, 256, 512, 768, 1024, 2560] as const;
+export type DashScopeEmbeddingDimension = (typeof DASHSCOPE_EMBEDDING_DIMENSIONS)[number];
+export const DEFAULT_DASHSCOPE_DIMENSIONS: DashScopeEmbeddingDimension = 1024;
+
+/** Hetzner Inference serves one documented embedding model with fixed 1024 dimensions. */
+export const HETZNER_EMBEDDING_MODELS = ['BAAI/bge-m3'] as const;
+export type HetznerEmbeddingModel = (typeof HETZNER_EMBEDDING_MODELS)[number];
+export const HETZNER_EMBEDDING_DIMENSIONS = 1024;
 
 /** Console (pay-as-you-go) embedding model IDs documented by OpenCode. */
 export const OPENCODE_EMBEDDING_MODELS = [
@@ -59,7 +141,11 @@ export const OPENCODE_GO_EMBEDDING_MODELS = [
 ] as const;
 export type OpenCodeGoEmbeddingModel = (typeof OPENCODE_GO_EMBEDDING_MODELS)[number];
 
-export const OPENROUTER_EMBEDDING_MODELS = ['openai/text-embedding-3-small'] as const;
+export const OPENROUTER_EMBEDDING_MODELS = [
+  'openai/text-embedding-3-small',
+  'openai/text-embedding-3-large',
+] as const;
+export type OpenRouterEmbeddingModel = (typeof OPENROUTER_EMBEDDING_MODELS)[number];
 export const CLOUDFLARE_EMBEDDING_MODELS = ['@cf/baai/bge-base-en-v1.5'] as const;
 export const GEMINI_EMBEDDING_MODELS = ['gemini-embedding-2'] as const;
 export const GEMINI_EMBEDDING_MIN_DIMENSIONS = 128;
@@ -97,7 +183,61 @@ const gatewayModelSchema = Type.Union([
   Type.Literal('openai/text-embedding-3-small'),
 ]);
 
-const openRouterModelSchema = Type.Literal('openai/text-embedding-3-small');
+const openRouterModelSchema = Type.Union([
+  Type.Literal('openai/text-embedding-3-small'),
+  Type.Literal('openai/text-embedding-3-large'),
+]);
+const openAiModelSchema = Type.Union([
+  Type.Literal('text-embedding-3-small'),
+  Type.Literal('text-embedding-3-large'),
+]);
+const voyageModelSchema = Type.Union([
+  Type.Literal('voyage-4-large'),
+  Type.Literal('voyage-4'),
+  Type.Literal('voyage-4-lite'),
+  Type.Literal('voyage-code-4'),
+]);
+const voyageDimensionsSchema = Type.Union([
+  Type.Literal(256),
+  Type.Literal(512),
+  Type.Literal(1024),
+  Type.Literal(2048),
+]);
+const cohereModelSchema = Type.Union([
+  Type.Literal('embed-v5.0-pro'),
+  Type.Literal('embed-v5.0-fast'),
+]);
+const cohereDimensionsSchema = Type.Union([
+  Type.Literal(256),
+  Type.Literal(512),
+  Type.Literal(768),
+  Type.Literal(1024),
+  Type.Literal(1536),
+  Type.Literal(2048),
+]);
+const jinaModelSchema = Type.Union([
+  Type.Literal('jina-embeddings-v5-text-small'),
+  Type.Literal('jina-embeddings-v5-text-nano'),
+]);
+const jinaTaskSchema = Type.Union([
+  Type.Literal('retrieval.passage'),
+  Type.Literal('retrieval.query'),
+  Type.Literal('text-matching'),
+  Type.Literal('clustering'),
+  Type.Literal('classification'),
+]);
+const jinaDimensionsSchema = Type.Integer({ minimum: 32, maximum: 1024 });
+const dashScopeModelSchema = Type.Literal('qwen3.7-text-embedding');
+const dashScopeDimensionsSchema = Type.Union([
+  Type.Literal(64),
+  Type.Literal(128),
+  Type.Literal(256),
+  Type.Literal(512),
+  Type.Literal(768),
+  Type.Literal(1024),
+  Type.Literal(2560),
+]);
+const hetznerModelSchema = Type.Literal('BAAI/bge-m3');
 const cloudflareModelSchema = Type.Literal('@cf/baai/bge-base-en-v1.5');
 const geminiModelSchema = Type.Literal(GEMINI_EMBEDDING_MODELS[0]);
 const openCodeModelSchema = Type.Union([
@@ -208,6 +348,11 @@ const embeddingProviderSchema = Type.Union([
   Type.Literal('vertex'),
   Type.Literal('opencode'),
   Type.Literal('opencode-go'),
+  Type.Literal('voyage'),
+  Type.Literal('cohere'),
+  Type.Literal('jina'),
+  Type.Literal('dashscope'),
+  Type.Literal('hetzner'),
 ]);
 
 export const embeddingRouteSchema = Type.Object(
@@ -278,6 +423,81 @@ export const embeddingSpaceSchema = Type.Union([
       quantization: Type.Null(),
       runtime: Type.Null(),
       dimensions: Type.Literal(1536),
+    },
+    { additionalProperties: false }
+  ),
+  Type.Object(
+    {
+      ...spaceCommon,
+      provider: Type.Literal('openai'),
+      model: Type.Literal('text-embedding-3-large'),
+      revision: Type.Null(),
+      quantization: Type.Null(),
+      runtime: Type.Null(),
+      dimensions: Type.Literal(3072),
+    },
+    { additionalProperties: false }
+  ),
+  Type.Object(
+    {
+      ...spaceCommon,
+      provider: Type.Literal('voyage'),
+      model: voyageModelSchema,
+      revision: Type.Null(),
+      quantization: Type.Null(),
+      runtime: Type.Literal('voyage-api-v1'),
+      dimensions: voyageDimensionsSchema,
+      inputType: Type.Literal('document'),
+    },
+    { additionalProperties: false }
+  ),
+  Type.Object(
+    {
+      ...spaceCommon,
+      provider: Type.Literal('cohere'),
+      model: cohereModelSchema,
+      revision: Type.Null(),
+      quantization: Type.Null(),
+      runtime: Type.Literal('cohere-api-v2'),
+      dimensions: cohereDimensionsSchema,
+      inputType: Type.Literal('search_document'),
+    },
+    { additionalProperties: false }
+  ),
+  Type.Object(
+    {
+      ...spaceCommon,
+      provider: Type.Literal('jina'),
+      model: jinaModelSchema,
+      revision: Type.Null(),
+      quantization: Type.Null(),
+      runtime: Type.Literal('jina-api-v1'),
+      dimensions: jinaDimensionsSchema,
+      task: Type.Literal('retrieval.passage'),
+    },
+    { additionalProperties: false }
+  ),
+  Type.Object(
+    {
+      ...spaceCommon,
+      provider: Type.Literal('dashscope'),
+      model: dashScopeModelSchema,
+      revision: Type.Null(),
+      quantization: Type.Null(),
+      runtime: Type.Literal('dashscope-compatible-mode-v1'),
+      dimensions: dashScopeDimensionsSchema,
+    },
+    { additionalProperties: false }
+  ),
+  Type.Object(
+    {
+      ...spaceCommon,
+      provider: Type.Literal('hetzner'),
+      model: hetznerModelSchema,
+      revision: Type.Null(),
+      quantization: Type.Null(),
+      runtime: Type.Literal('hetzner-inference-v1'),
+      dimensions: Type.Literal(1024),
     },
     { additionalProperties: false }
   ),
@@ -432,6 +652,49 @@ export const embeddingSettingsSchema = Type.Object(
             )
           ),
           'opencode-go': Type.Optional(
+            Type.Object(
+              { apiKey: Type.Optional(Type.String({ minLength: 1 })) },
+              { additionalProperties: false }
+            )
+          ),
+          voyage: Type.Optional(
+            Type.Object(
+              {
+                apiKey: Type.Optional(Type.String({ minLength: 1 })),
+                dimensions: Type.Optional(voyageDimensionsSchema),
+              },
+              { additionalProperties: false }
+            )
+          ),
+          cohere: Type.Optional(
+            Type.Object(
+              {
+                apiKey: Type.Optional(Type.String({ minLength: 1 })),
+                dimensions: Type.Optional(cohereDimensionsSchema),
+              },
+              { additionalProperties: false }
+            )
+          ),
+          jina: Type.Optional(
+            Type.Object(
+              {
+                apiKey: Type.Optional(Type.String({ minLength: 1 })),
+                dimensions: Type.Optional(jinaDimensionsSchema),
+              },
+              { additionalProperties: false }
+            )
+          ),
+          dashscope: Type.Optional(
+            Type.Object(
+              {
+                baseUrl: Type.String({ minLength: 1 }),
+                apiKey: Type.Optional(Type.String({ minLength: 1 })),
+                dimensions: Type.Optional(dashScopeDimensionsSchema),
+              },
+              { additionalProperties: false }
+            )
+          ),
+          hetzner: Type.Optional(
             Type.Object(
               { apiKey: Type.Optional(Type.String({ minLength: 1 })) },
               { additionalProperties: false }

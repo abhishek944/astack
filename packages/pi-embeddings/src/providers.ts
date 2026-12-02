@@ -6,22 +6,45 @@ import {
   EMBEDDING_FORMAT_VERSION,
   EMBEDDING_NORMALIZATION_VERSION,
   CLOUDFLARE_EMBEDDING_MODELS,
+  COHERE_EMBEDDING_DIMENSIONS,
+  COHERE_EMBEDDING_MODELS,
+  DASHSCOPE_EMBEDDING_DIMENSIONS,
+  DASHSCOPE_EMBEDDING_MODELS,
+  DEFAULT_COHERE_DIMENSIONS,
+  DEFAULT_DASHSCOPE_DIMENSIONS,
   DEFAULT_GEMINI_DIMENSIONS,
   DEFAULT_GEMINI_TASK_FORMAT,
+  DEFAULT_VOYAGE_DIMENSIONS,
   GEMINI_EMBEDDING_MODELS,
   GEMINI_TASK_PREFIXES,
+  HETZNER_EMBEDDING_DIMENSIONS,
+  HETZNER_EMBEDDING_MODELS,
+  JINA_EMBEDDING_DIMENSIONS,
+  JINA_EMBEDDING_MODELS,
+  OPENAI_EMBEDDING_DIMENSIONS,
+  OPENAI_EMBEDDING_MODELS,
   OPENCODE_EMBEDDING_MODELS,
   OPENCODE_GO_EMBEDDING_MODELS,
   OPENROUTER_EMBEDDING_MODELS,
+  VOYAGE_EMBEDDING_DIMENSIONS,
+  VOYAGE_EMBEDDING_MODELS,
+  type CohereEmbeddingDimension,
+  type CohereEmbeddingModel,
+  type DashScopeEmbeddingDimension,
   type EmbeddingContext,
   type EmbeddingRoute,
   type EmbeddingSettings,
   type EmbeddingSpace,
   type GeminiEmbeddingDimension,
   type GeminiEmbeddingTaskFormat,
+  type JinaEmbeddingModel,
+  type OpenAiEmbeddingModel,
   type OpenCodeEmbeddingModel,
   type OpenCodeGoEmbeddingModel,
   type OpenCodeRouteId,
+  type OpenRouterEmbeddingModel,
+  type VoyageEmbeddingDimension,
+  type VoyageEmbeddingModel,
 } from './schemas.js';
 import { fixedOrigin, headerValueIsSafe, requestJson } from './provider-http.js';
 import { acquireLocalRuntime, LOCAL_EMBEDDING_SPACE, type AcquiredLocalRuntime } from './local-runtime.js';
@@ -34,18 +57,123 @@ import type {
 import {
   parseBatchResponse,
   parseCloudflareBatchResponse,
+  parseCohereBatchResponse,
   parseGeminiCountTokensResponse,
   parseGeminiEmbeddingResponse,
   parseOpenCodeBatchResponse,
+  parseOptionalUsageBatchResponse,
+  parseVoyageBatchResponse,
 } from './response.js';
 
-export const OPENAI_EMBEDDING_SPACE: EmbeddingSpace = Object.freeze({
-  provider: 'openai',
-  model: 'text-embedding-3-small',
+export const openaiEmbeddingSpace = (model: OpenAiEmbeddingModel): EmbeddingSpace => {
+  const common = {
+    provider: 'openai' as const,
+    revision: null,
+    quantization: null,
+    runtime: null,
+    format: EMBEDDING_FORMAT_VERSION,
+    prefix: EMBEDDING_DOCUMENT_PREFIX,
+    normalization: EMBEDDING_NORMALIZATION_VERSION,
+  } as const;
+  // Dimension is bound to the model so the descriptor cannot record an impossible pair.
+  if (model === 'text-embedding-3-large')
+    return Object.freeze({
+      ...common,
+      model: 'text-embedding-3-large' as const,
+      dimensions: OPENAI_EMBEDDING_DIMENSIONS['text-embedding-3-large'],
+    });
+  return Object.freeze({
+    ...common,
+    model: 'text-embedding-3-small' as const,
+    dimensions: OPENAI_EMBEDDING_DIMENSIONS['text-embedding-3-small'],
+  });
+};
+
+export const OPENAI_EMBEDDING_SPACE: EmbeddingSpace = openaiEmbeddingSpace('text-embedding-3-small');
+
+export const voyageEmbeddingSpace = (config: {
+  model: VoyageEmbeddingModel;
+  dimensions: VoyageEmbeddingDimension;
+}): EmbeddingSpace =>
+  Object.freeze({
+    provider: 'voyage',
+    model: config.model,
+    revision: null,
+    quantization: null,
+    runtime: 'voyage-api-v1',
+    dimensions: config.dimensions,
+    inputType: 'document',
+    format: EMBEDDING_FORMAT_VERSION,
+    prefix: EMBEDDING_DOCUMENT_PREFIX,
+    normalization: EMBEDDING_NORMALIZATION_VERSION,
+  });
+
+export const cohereEmbeddingSpace = (config: {
+  model: CohereEmbeddingModel;
+  dimensions: CohereEmbeddingDimension;
+}): EmbeddingSpace =>
+  Object.freeze({
+    provider: 'cohere',
+    model: config.model,
+    revision: null,
+    quantization: null,
+    runtime: 'cohere-api-v2',
+    dimensions: config.dimensions,
+    inputType: 'search_document',
+    format: EMBEDDING_FORMAT_VERSION,
+    prefix: EMBEDDING_DOCUMENT_PREFIX,
+    normalization: EMBEDDING_NORMALIZATION_VERSION,
+  });
+
+/** Jina's declared default is the largest documented Matryoshka size for that model. */
+const jinaDefaultDimensions = (model: JinaEmbeddingModel): number => {
+  const documented = JINA_EMBEDDING_DIMENSIONS[model];
+  const largest = documented[documented.length - 1];
+  if (largest === undefined) throw new EmbeddingsError('configuration-invalid');
+  return largest;
+};
+
+/** Jina documents per-model Matryoshka sizes; an undeclared size is a configuration error. */
+export const jinaEmbeddingSpace = (config: {
+  model: JinaEmbeddingModel;
+  dimensions: number;
+}): EmbeddingSpace => {
+  if (!JINA_EMBEDDING_DIMENSIONS[config.model].includes(config.dimensions))
+    throw new EmbeddingsError('configuration-invalid');
+  return Object.freeze({
+    provider: 'jina',
+    model: config.model,
+    revision: null,
+    quantization: null,
+    runtime: 'jina-api-v1',
+    dimensions: config.dimensions,
+    task: 'retrieval.passage',
+    format: EMBEDDING_FORMAT_VERSION,
+    prefix: EMBEDDING_DOCUMENT_PREFIX,
+    normalization: EMBEDDING_NORMALIZATION_VERSION,
+  });
+};
+
+export const dashScopeEmbeddingSpace = (dimensions: DashScopeEmbeddingDimension): EmbeddingSpace =>
+  Object.freeze({
+    provider: 'dashscope',
+    model: DASHSCOPE_EMBEDDING_MODELS[0],
+    revision: null,
+    quantization: null,
+    runtime: 'dashscope-compatible-mode-v1',
+    dimensions,
+    format: EMBEDDING_FORMAT_VERSION,
+    prefix: EMBEDDING_DOCUMENT_PREFIX,
+    normalization: EMBEDDING_NORMALIZATION_VERSION,
+  });
+
+export const HETZNER_EMBEDDING_SPACE: EmbeddingSpace = Object.freeze({
+  provider: 'hetzner',
+  model: HETZNER_EMBEDDING_MODELS[0],
   revision: null,
   quantization: null,
-  runtime: null,
-  dimensions: 1536,
+  runtime: 'hetzner-inference-v1',
+  dimensions: HETZNER_EMBEDDING_DIMENSIONS,
   format: EMBEDDING_FORMAT_VERSION,
   prefix: EMBEDDING_DOCUMENT_PREFIX,
   normalization: EMBEDDING_NORMALIZATION_VERSION,
@@ -113,6 +241,24 @@ const GEMINI_MAX_INPUT_TOKENS = 8192;
 const OPENAI_MAX_INPUT_TOKENS = 8192;
 const OPENAI_MAX_REQUEST_INPUTS = 2048;
 const OPENAI_MAX_REQUEST_TOKENS = 300000;
+
+/** Voyage documents a 1000-input list ceiling; aggregate caps are provider-enforced only. */
+const VOYAGE_ORIGIN = 'https://api.voyageai.com';
+const VOYAGE_MAX_REQUEST_INPUTS = 1000;
+/** Cohere documents a maximum of 96 texts per call. */
+const COHERE_ORIGIN = 'https://api.cohere.com';
+const COHERE_MAX_REQUEST_INPUTS = 96;
+/** Jina publishes RPM/TPM rate limits but no per-request input count ceiling. */
+const JINA_EMBEDDINGS_URL = 'https://api.jina.ai/v1/embeddings';
+/** Model Studio documents at most 20 rows per request for qwen3.7-text-embedding. */
+const DASHSCOPE_EMBEDDINGS_PATH = '/compatible-mode/v1/embeddings';
+const DASHSCOPE_MAX_REQUEST_INPUTS = 20;
+/** Hetzner publishes a 32 MiB body ceiling and about 1M recommended tokens, no count cap. */
+const HETZNER_EMBEDDINGS_URL = 'https://inference.hetzner.com/v1/embeddings';
+
+const VOYAGE_INPUT_TYPE = 'document' as const;
+const COHERE_INPUT_TYPE = 'search_document' as const;
+const JINA_TASK = 'retrieval.passage' as const;
 
 const isOneOf = <T extends string>(values: readonly T[], value: string): value is T =>
   values.some((candidate) => candidate === value);
@@ -244,6 +390,33 @@ export function routeDiagnostics(
       if (settings.providers?.vertex === undefined) add('vertex-configuration-unconfigured');
       // Provider-free diagnostics cannot establish ADC, IAM, quota or live model availability.
       break;
+    case 'voyage':
+      if (trim(settings.providers?.voyage?.apiKey) === undefined && trim(process.env.VOYAGE_API_KEY) === undefined)
+        add('voyage-key-unconfigured');
+      break;
+    case 'cohere':
+      if (trim(settings.providers?.cohere?.apiKey) === undefined && trim(process.env.COHERE_API_KEY) === undefined)
+        add('cohere-key-unconfigured');
+      break;
+    case 'jina':
+      if (trim(settings.providers?.jina?.apiKey) === undefined && trim(process.env.JINA_API_KEY) === undefined)
+        add('jina-key-unconfigured');
+      break;
+    case 'dashscope': {
+      const dashscope = settings.providers?.dashscope;
+      if (trim(dashscope?.baseUrl) === undefined && trim(process.env.DASHSCOPE_BASE_URL) === undefined)
+        add('dashscope-base-url-unconfigured');
+      if (trim(dashscope?.apiKey) === undefined && trim(process.env.DASHSCOPE_API_KEY) === undefined)
+        add('dashscope-key-unconfigured');
+      break;
+    }
+    case 'hetzner':
+      if (
+        trim(settings.providers?.hetzner?.apiKey) === undefined &&
+        trim(process.env.HETZNER_INFERENCE_TOKEN) === undefined
+      )
+        add('hetzner-key-unconfigured');
+      break;
   }
   return diagnostics;
 }
@@ -311,16 +484,21 @@ const providerTexts = (inputs: readonly PreparedInput[]): string[] =>
     return input.text;
   });
 
+const openRouterCanonicalModel = (model: OpenRouterEmbeddingModel): OpenAiEmbeddingModel =>
+  model === 'openai/text-embedding-3-large' ? 'text-embedding-3-large' : 'text-embedding-3-small';
+
 class OpenAiProvider implements EmbeddingsProvider {
   readonly route = 'openai' as const;
-  readonly model = OPENAI_MODEL;
-  readonly space: EmbeddingSpace = OPENAI_EMBEDDING_SPACE;
+  readonly model: OpenAiEmbeddingModel;
+  readonly space: EmbeddingSpace;
   readonly maxRequestInputs = OPENAI_MAX_REQUEST_INPUTS;
   readonly maxRequestTokens = OPENAI_MAX_REQUEST_TOKENS;
   readonly #encoding = getEncoding('cl100k_base');
   readonly #key: string;
 
-  constructor(key: string) {
+  constructor(model: OpenAiEmbeddingModel, key: string) {
+    this.model = model;
+    this.space = openaiEmbeddingSpace(model);
     this.#key = key;
   }
 
@@ -520,14 +698,16 @@ class GatewayProvider implements EmbeddingsProvider {
 
 class OpenRouterProvider implements EmbeddingsProvider {
   readonly route = 'openrouter' as const;
-  readonly model = OPENROUTER_EMBEDDING_MODELS[0];
-  readonly space: EmbeddingSpace = OPENAI_EMBEDDING_SPACE;
+  readonly model: OpenRouterEmbeddingModel;
+  readonly space: EmbeddingSpace;
   readonly maxRequestInputs = OPENAI_MAX_REQUEST_INPUTS;
   readonly maxRequestTokens = OPENAI_MAX_REQUEST_TOKENS;
   readonly #encoding = getEncoding('cl100k_base');
   readonly #key: string;
 
-  constructor(key: string) {
+  constructor(model: OpenRouterEmbeddingModel, key: string) {
+    this.model = model;
+    this.space = openaiEmbeddingSpace(openRouterCanonicalModel(model));
     this.#key = key;
   }
 
@@ -559,6 +739,228 @@ class OpenRouterProvider implements EmbeddingsProvider {
 
   async close(): Promise<void> {
     // js-tiktoken is pure JavaScript and owns no process or handle.
+  }
+}
+
+class VoyageProvider implements EmbeddingsProvider {
+  readonly route = 'voyage' as const;
+  readonly model: VoyageEmbeddingModel;
+  readonly space: EmbeddingSpace;
+  // Voyage documents a 1000-input list ceiling; aggregate token caps stay provider-enforced.
+  readonly maxRequestInputs = VOYAGE_MAX_REQUEST_INPUTS;
+  readonly maxRequestTokens = Number.POSITIVE_INFINITY;
+  readonly #key: string;
+
+  constructor(config: {
+    model: VoyageEmbeddingModel;
+    dimensions: VoyageEmbeddingDimension;
+    key: string;
+  }) {
+    this.model = config.model;
+    this.space = voyageEmbeddingSpace({ model: config.model, dimensions: config.dimensions });
+    this.#key = config.key;
+  }
+
+  async prepare(text: string, signal: AbortSignal): Promise<PreparedInput> {
+    signal.throwIfAborted();
+    return { kind: 'text', text: EMBEDDING_DOCUMENT_PREFIX + text, tokenCount: null };
+  }
+
+  async embed(inputs: readonly PreparedInput[], signal: AbortSignal): Promise<ProviderBatchResult> {
+    const response = await requestJson({
+      url: new URL('/v1/embeddings', VOYAGE_ORIGIN),
+      signal,
+      headers: { authorization: `Bearer ${this.#key}` },
+      body: {
+        model: this.model,
+        input: providerTexts(inputs),
+        input_type: VOYAGE_INPUT_TYPE,
+        output_dimension: this.space.dimensions,
+        // This package never truncates, so an over-length input must fail instead of being cut.
+        truncation: false,
+      },
+    });
+    return parseVoyageBatchResponse({
+      response,
+      space: this.space,
+      expectedModels: [this.model],
+      expectedCount: inputs.length,
+    });
+  }
+
+  async close(): Promise<void> {
+    // Native fetch owns no long-lived resource.
+  }
+}
+
+class CohereProvider implements EmbeddingsProvider {
+  readonly route = 'cohere' as const;
+  readonly model: CohereEmbeddingModel;
+  readonly space: EmbeddingSpace;
+  /** Cohere rejects more than 96 texts in one call. */
+  readonly maxRequestInputs = COHERE_MAX_REQUEST_INPUTS;
+  readonly maxRequestTokens = Number.POSITIVE_INFINITY;
+  readonly #key: string;
+
+  constructor(config: {
+    model: CohereEmbeddingModel;
+    dimensions: CohereEmbeddingDimension;
+    key: string;
+  }) {
+    this.model = config.model;
+    this.space = cohereEmbeddingSpace({ model: config.model, dimensions: config.dimensions });
+    this.#key = config.key;
+  }
+
+  async prepare(text: string, signal: AbortSignal): Promise<PreparedInput> {
+    signal.throwIfAborted();
+    return { kind: 'text', text: EMBEDDING_DOCUMENT_PREFIX + text, tokenCount: null };
+  }
+
+  async embed(inputs: readonly PreparedInput[], signal: AbortSignal): Promise<ProviderBatchResult> {
+    const response = await requestJson({
+      url: new URL('/v2/embed', COHERE_ORIGIN),
+      signal,
+      headers: { authorization: `Bearer ${this.#key}` },
+      body: {
+        model: this.model,
+        input_type: COHERE_INPUT_TYPE,
+        texts: providerTexts(inputs),
+        embedding_types: ['float'],
+        output_dimension: this.space.dimensions,
+        // Default is END; refuse instead of silently shortening an over-length input.
+        truncate: 'NONE',
+      },
+    });
+    return parseCohereBatchResponse({ response, space: this.space, expectedCount: inputs.length });
+  }
+
+  async close(): Promise<void> {
+    // Native fetch owns no long-lived resource.
+  }
+}
+
+class JinaProvider implements EmbeddingsProvider {
+  readonly route = 'jina' as const;
+  readonly model: JinaEmbeddingModel;
+  readonly space: EmbeddingSpace;
+  // Jina publishes RPM/TPM limits but no per-request input count ceiling.
+  readonly maxRequestInputs = Number.POSITIVE_INFINITY;
+  readonly maxRequestTokens = Number.POSITIVE_INFINITY;
+  readonly #key: string;
+
+  constructor(config: { model: JinaEmbeddingModel; dimensions: number; key: string }) {
+    this.model = config.model;
+    this.space = jinaEmbeddingSpace({ model: config.model, dimensions: config.dimensions });
+    this.#key = config.key;
+  }
+
+  async prepare(text: string, signal: AbortSignal): Promise<PreparedInput> {
+    signal.throwIfAborted();
+    return { kind: 'text', text: EMBEDDING_DOCUMENT_PREFIX + text, tokenCount: null };
+  }
+
+  async embed(inputs: readonly PreparedInput[], signal: AbortSignal): Promise<ProviderBatchResult> {
+    const response = await requestJson({
+      url: new URL(JINA_EMBEDDINGS_URL),
+      signal,
+      headers: { authorization: `Bearer ${this.#key}` },
+      body: {
+        model: this.model,
+        input: providerTexts(inputs),
+        task: JINA_TASK,
+        dimensions: this.space.dimensions,
+        embedding_type: 'float',
+        // The package owns normalization and never truncates, so both are disabled explicitly.
+        normalized: false,
+        truncate: false,
+      },
+    });
+    return parseBatchResponse({ response, space: this.space, expectedModels: [this.model] });
+  }
+
+  async close(): Promise<void> {
+    // Native fetch owns no long-lived resource.
+  }
+}
+
+class DashScopeProvider implements EmbeddingsProvider {
+  readonly route = 'dashscope' as const;
+  readonly model = DASHSCOPE_EMBEDDING_MODELS[0];
+  readonly space: EmbeddingSpace;
+  /** Model Studio documents at most 20 rows per request for this model. */
+  readonly maxRequestInputs = DASHSCOPE_MAX_REQUEST_INPUTS;
+  readonly maxRequestTokens = Number.POSITIVE_INFINITY;
+  readonly #url: URL;
+  readonly #key: string;
+
+  constructor(config: { origin: URL; dimensions: DashScopeEmbeddingDimension; key: string }) {
+    this.#url = new URL(DASHSCOPE_EMBEDDINGS_PATH, config.origin);
+    this.#key = config.key;
+    this.space = dashScopeEmbeddingSpace(config.dimensions);
+  }
+
+  async prepare(text: string, signal: AbortSignal): Promise<PreparedInput> {
+    signal.throwIfAborted();
+    return { kind: 'text', text: EMBEDDING_DOCUMENT_PREFIX + text, tokenCount: null };
+  }
+
+  async embed(inputs: readonly PreparedInput[], signal: AbortSignal): Promise<ProviderBatchResult> {
+    const response = await requestJson({
+      url: this.#url,
+      signal,
+      headers: { authorization: `Bearer ${this.#key}` },
+      body: {
+        model: this.model,
+        input: providerTexts(inputs),
+        dimensions: this.space.dimensions,
+        encoding_format: 'float',
+      },
+    });
+    return parseBatchResponse({ response, space: this.space, expectedModels: [this.model] });
+  }
+
+  async close(): Promise<void> {
+    // Native fetch owns no long-lived resource.
+  }
+}
+
+class HetznerProvider implements EmbeddingsProvider {
+  readonly route = 'hetzner' as const;
+  readonly model = HETZNER_EMBEDDING_MODELS[0];
+  readonly space: EmbeddingSpace = HETZNER_EMBEDDING_SPACE;
+  // Hetzner documents a 32 MiB body ceiling and no fixed input count.
+  readonly maxRequestInputs = Number.POSITIVE_INFINITY;
+  readonly maxRequestTokens = Number.POSITIVE_INFINITY;
+  readonly #key: string;
+
+  constructor(key: string) {
+    this.#key = key;
+  }
+
+  async prepare(text: string, signal: AbortSignal): Promise<PreparedInput> {
+    signal.throwIfAborted();
+    return { kind: 'text', text: EMBEDDING_DOCUMENT_PREFIX + text, tokenCount: null };
+  }
+
+  async embed(inputs: readonly PreparedInput[], signal: AbortSignal): Promise<ProviderBatchResult> {
+    const response = await requestJson({
+      url: new URL(HETZNER_EMBEDDINGS_URL),
+      signal,
+      headers: { authorization: `Bearer ${this.#key}` },
+      // Hetzner documents `float` and `base64` for this endpoint; float is the value this package records.
+      body: { model: this.model, input: providerTexts(inputs), encoding_format: 'float' },
+    });
+    return parseOptionalUsageBatchResponse({
+      response,
+      space: this.space,
+      expectedModels: [this.model],
+      expectedCount: inputs.length,
+    });
+  }
+
+  async close(): Promise<void> {
+    // Native fetch owns no long-lived resource.
   }
 }
 
@@ -723,13 +1125,17 @@ export async function acquireProvider({
       );
       return { provider: acquired.provider, release: acquired.release };
     }
-    case 'openai':
+    case 'openai': {
+      if (!isOneOf<OpenAiEmbeddingModel>(OPENAI_EMBEDDING_MODELS, route.model))
+        throw new EmbeddingsError('configuration-invalid');
       return {
         provider: new OpenAiProvider(
+          route.model,
           credential(settings.providers?.openai?.apiKey, process.env.OPENAI_API_KEY)
         ),
         release: noRelease,
       };
+    }
     case 'sarvam':
       return {
         provider: new SarvamProvider(
@@ -755,13 +1161,17 @@ export async function acquireProvider({
         release: noRelease,
       };
     }
-    case 'openrouter':
+    case 'openrouter': {
+      if (!isOneOf<OpenRouterEmbeddingModel>(OPENROUTER_EMBEDDING_MODELS, route.model))
+        throw new EmbeddingsError('configuration-invalid');
       return {
         provider: new OpenRouterProvider(
+          route.model,
           headerCredential(settings.providers?.openrouter?.apiKey, process.env.OPENROUTER_API_KEY)
         ),
         release: noRelease,
       };
+    }
     case 'cloudflare': {
       const configured = settings.providers?.cloudflare;
       const accountId = trim(configured?.accountId) ?? trim(process.env.CLOUDFLARE_ACCOUNT_ID);
@@ -817,6 +1227,66 @@ export async function acquireProvider({
         release: noRelease,
       };
     }
+    case 'voyage': {
+      const configured = settings.providers?.voyage;
+      if (!isOneOf<VoyageEmbeddingModel>(VOYAGE_EMBEDDING_MODELS, route.model))
+        throw new EmbeddingsError('configuration-invalid');
+      return {
+        provider: new VoyageProvider({
+          model: route.model,
+          dimensions: configured?.dimensions ?? DEFAULT_VOYAGE_DIMENSIONS,
+          key: headerCredential(configured?.apiKey, process.env.VOYAGE_API_KEY),
+        }),
+        release: noRelease,
+      };
+    }
+    case 'cohere': {
+      const configured = settings.providers?.cohere;
+      if (!isOneOf<CohereEmbeddingModel>(COHERE_EMBEDDING_MODELS, route.model))
+        throw new EmbeddingsError('configuration-invalid');
+      return {
+        provider: new CohereProvider({
+          model: route.model,
+          dimensions: configured?.dimensions ?? DEFAULT_COHERE_DIMENSIONS,
+          key: headerCredential(configured?.apiKey, process.env.COHERE_API_KEY),
+        }),
+        release: noRelease,
+      };
+    }
+    case 'jina': {
+      const configured = settings.providers?.jina;
+      if (!isOneOf<JinaEmbeddingModel>(JINA_EMBEDDING_MODELS, route.model))
+        throw new EmbeddingsError('configuration-invalid');
+      const model = route.model;
+      return {
+        provider: new JinaProvider({
+          model,
+          dimensions: configured?.dimensions ?? jinaDefaultDimensions(model),
+          key: headerCredential(configured?.apiKey, process.env.JINA_API_KEY),
+        }),
+        release: noRelease,
+      };
+    }
+    case 'dashscope': {
+      const configured = settings.providers?.dashscope;
+      const baseUrl = trim(configured?.baseUrl) ?? trim(process.env.DASHSCOPE_BASE_URL);
+      if (baseUrl === undefined) throw new EmbeddingsError('configuration-invalid');
+      return {
+        provider: new DashScopeProvider({
+          origin: fixedOrigin(baseUrl),
+          dimensions: configured?.dimensions ?? DEFAULT_DASHSCOPE_DIMENSIONS,
+          key: headerCredential(configured?.apiKey, process.env.DASHSCOPE_API_KEY),
+        }),
+        release: noRelease,
+      };
+    }
+    case 'hetzner':
+      return {
+        provider: new HetznerProvider(
+          headerCredential(settings.providers?.hetzner?.apiKey, process.env.HETZNER_INFERENCE_TOKEN)
+        ),
+        release: noRelease,
+      };
   }
 }
 
@@ -828,9 +1298,44 @@ export const spaceForRoute = (
     case 'local':
       return LOCAL_EMBEDDING_SPACE;
     case 'openai':
+      if (!isOneOf<OpenAiEmbeddingModel>(OPENAI_EMBEDDING_MODELS, route.model))
+        throw new EmbeddingsError('configuration-invalid');
+      return openaiEmbeddingSpace(route.model);
     case 'gateway':
-    case 'openrouter':
       return OPENAI_EMBEDDING_SPACE;
+    case 'openrouter':
+      if (!isOneOf<OpenRouterEmbeddingModel>(OPENROUTER_EMBEDDING_MODELS, route.model))
+        throw new EmbeddingsError('configuration-invalid');
+      return openaiEmbeddingSpace(openRouterCanonicalModel(route.model));
+    case 'voyage':
+      if (!isOneOf<VoyageEmbeddingModel>(VOYAGE_EMBEDDING_MODELS, route.model))
+        throw new EmbeddingsError('configuration-invalid');
+      return voyageEmbeddingSpace({
+        model: route.model,
+        dimensions: settings?.providers?.voyage?.dimensions ?? DEFAULT_VOYAGE_DIMENSIONS,
+      });
+    case 'cohere':
+      if (!isOneOf<CohereEmbeddingModel>(COHERE_EMBEDDING_MODELS, route.model))
+        throw new EmbeddingsError('configuration-invalid');
+      return cohereEmbeddingSpace({
+        model: route.model,
+        dimensions: settings?.providers?.cohere?.dimensions ?? DEFAULT_COHERE_DIMENSIONS,
+      });
+    case 'jina': {
+      if (!isOneOf<JinaEmbeddingModel>(JINA_EMBEDDING_MODELS, route.model))
+        throw new EmbeddingsError('configuration-invalid');
+      const model = route.model;
+      return jinaEmbeddingSpace({
+        model,
+        dimensions: settings?.providers?.jina?.dimensions ?? jinaDefaultDimensions(model),
+      });
+    }
+    case 'dashscope':
+      return dashScopeEmbeddingSpace(
+        settings?.providers?.dashscope?.dimensions ?? DEFAULT_DASHSCOPE_DIMENSIONS
+      );
+    case 'hetzner':
+      return HETZNER_EMBEDDING_SPACE;
     case 'sarvam':
       return SARVAM_EMBEDDING_SPACE;
     case 'cloudflare':

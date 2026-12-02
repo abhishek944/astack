@@ -6,20 +6,28 @@ import { Value } from 'typebox/value';
 import { EmbeddingsError } from './errors.js';
 import {
   CLOUDFLARE_EMBEDDING_MODELS,
+  COHERE_EMBEDDING_MODELS,
+  DASHSCOPE_EMBEDDING_MODELS,
   EMBEDDINGS_SETTINGS_KEY,
   GATEWAY_EMBEDDING_MODELS,
   GEMINI_EMBEDDING_MODELS,
+  HETZNER_EMBEDDING_MODELS,
+  JINA_EMBEDDING_DIMENSIONS,
+  JINA_EMBEDDING_MODELS,
+  OPENAI_EMBEDDING_MODELS,
   OPENCODE_EMBEDDING_MODELS,
   OPENCODE_GO_EMBEDDING_MODELS,
   OPENROUTER_EMBEDDING_MODELS,
+  VOYAGE_EMBEDDING_MODELS,
   embeddingSettingsSchema,
   type EmbeddingRoute,
   type EmbeddingSettings,
+  type JinaEmbeddingModel,
 } from './schemas.js';
 
 const MODELS_BY_PROVIDER: Readonly<Record<EmbeddingRoute['provider'], readonly string[]>> = {
   local: ['embeddinggemma-2'],
-  openai: ['text-embedding-3-small'],
+  openai: OPENAI_EMBEDDING_MODELS,
   sarvam: ['embeddinggemma-2'],
   gateway: GATEWAY_EMBEDDING_MODELS,
   openrouter: OPENROUTER_EMBEDDING_MODELS,
@@ -28,6 +36,11 @@ const MODELS_BY_PROVIDER: Readonly<Record<EmbeddingRoute['provider'], readonly s
   vertex: GEMINI_EMBEDDING_MODELS,
   opencode: OPENCODE_EMBEDDING_MODELS,
   'opencode-go': OPENCODE_GO_EMBEDDING_MODELS,
+  voyage: VOYAGE_EMBEDDING_MODELS,
+  cohere: COHERE_EMBEDDING_MODELS,
+  jina: JINA_EMBEDDING_MODELS,
+  dashscope: DASHSCOPE_EMBEDDING_MODELS,
+  hetzner: HETZNER_EMBEDDING_MODELS,
 };
 
 export const isEmbeddingSettings = (value: unknown): value is EmbeddingSettings =>
@@ -66,6 +79,18 @@ export function validateEmbeddingSettings(value: unknown): EmbeddingSettings {
   const routes = [value.default, ...(value.fallback ?? []), ...(value.compare ?? [])];
   if (routes.some((route) => route.provider === 'vertex') && value.providers?.vertex === undefined)
     return configuration('configuration-invalid');
+  // Jina documents a per-model Matryoshka set, so an undeclared size fails before any inference.
+  const jinaDimensions = value.providers?.jina?.dimensions;
+  if (jinaDimensions !== undefined) {
+    for (const route of routes) {
+      if (route.provider !== 'jina') continue;
+      if (!MODELS_BY_PROVIDER.jina.includes(route.model))
+        return configuration('configuration-invalid');
+      const documented = JINA_EMBEDDING_DIMENSIONS[route.model as JinaEmbeddingModel];
+      if (documented === undefined || !documented.includes(jinaDimensions))
+        return configuration('configuration-invalid');
+    }
+  }
   if (value.version !== undefined && value.version !== 1)
     return configuration('configuration-invalid');
   return value;

@@ -1,7 +1,7 @@
 {
   "name": "@abhishek944/pi-embeddings",
   "version": "0.5.0",
-  "description": "Config-driven text embeddings for Pi and MCP with local, OpenAI, Sarvam, Gemini, Vertex ADC, OpenCode and gateway routes, ordered fallback and explicit comparisons.",
+  "description": "Config-driven text embeddings for Pi and MCP with local, OpenAI, Sarvam, Gemini, Vertex ADC, OpenCode, Voyage, Cohere, Jina, Alibaba DashScope, Hetzner, gateway and OpenRouter routes, ordered fallback and explicit comparisons.",
   "keywords": [
     "pi-package",
     "pi",
@@ -12,7 +12,12 @@
     "gemini",
     "embeddinggemma",
     "opencode",
-    "litellm"
+    "litellm",
+    "voyage",
+    "cohere",
+    "jina",
+    "dashscope",
+    "hetzner"
   ],
   "license": "Apache-2.0",
   "type": "module",
