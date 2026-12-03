@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -8,17 +8,54 @@ import { app, hc, object, TERMINAL_ID } from "./agents/herdr.js";
 import { ensureHerdrTasksHeader } from "./herdr-header.js";
 import { readSnapshot } from "./snapshot.js";
 
-/** Install missing shipped assets only. Never overwrite a personal/customized mod. */
-async function installBundledMod(appHome: string): Promise<void> {
+export interface HerdrTasksModStatus {
+  /** Assets written because the mods folder had none. */
+  installed: string[];
+  /** Assets replaced because the installed copy differed from this package's version. */
+  refreshed: string[];
+  /** Timestamped copies of the replaced files, kept beside them. */
+  backups: string[];
+}
+
+/** Replace a watched file in one step, so a concurrent mod read cannot see a half-written viewer. */
+async function writeAtomic(destination: string, contents: Buffer): Promise<void> {
+  const temporary = `${destination}.tmp-${process.pid}-${Date.now()}`;
+  await writeFile(temporary, contents, { flag: "wx" });
+  try { await rename(temporary, destination); }
+  catch (error) { await unlink(temporary).catch(() => {}); throw error; }
+}
+
+/**
+ * Keep the shipped viewer in step with this package's snapshot contract. The pane is a read-only
+ * viewer of records this package writes, so a viewer from another package version can reject
+ * records it does not know: a differing copy is kept as a timestamped backup and replaced, while
+ * an identical copy is never rewritten. The personal header mod is a separate, cloned mod.
+ */
+async function installBundledMod(appHome: string): Promise<HerdrTasksModStatus> {
   const assets = await Promise.all(["README.md", "main.js", "mod.json", "spinner.svg"].map(async (name) => ({
     name, contents: await readFile(new URL(`../herdr/pi-tasks/${name}`, import.meta.url)),
   })));
   const directory = join(appHome, "mods", "pi-tasks");
   await mkdir(directory, { recursive: true });
+  const status: HerdrTasksModStatus = { installed: [], refreshed: [], backups: [] };
   for (const asset of assets) {
-    try { await writeFile(join(directory, asset.name), asset.contents, { flag: "wx" }); }
-    catch (error) { if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error; }
+    const destination = join(directory, asset.name);
+    let current: Buffer | null = null;
+    try { current = await readFile(destination); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+    if (current === null) {
+      await writeFile(destination, asset.contents, { flag: "wx" });
+      status.installed.push(asset.name);
+      continue;
+    }
+    if (current.equals(asset.contents)) continue;
+    const backup = `${destination}.bak-${new Date().toISOString().replace(/[:.]/g, "-")}`;
+    await writeFile(backup, current, { flag: "wx" });
+    status.backups.push(backup);
+    await writeAtomic(destination, asset.contents);
+    status.refreshed.push(asset.name);
   }
+  return status;
 }
 
 /** Public Core document read only. One connection per deliberate opener, no service. */
@@ -82,7 +119,7 @@ async function publishTasksPane(snapshot: string, pane: string): Promise<void> {
 }
 
 /** Show beside this terminal, or hide only its same-session Tasks mod panes. */
-export async function setHerdrTasksPaneVisible(ctx: ExtensionContext, visible: boolean, snapshot: string, openCommand: string[] = ["cursor"], options: HerdrTasksPaneOptions = {}): Promise<void> {
+export async function setHerdrTasksPaneVisible(ctx: ExtensionContext, visible: boolean, snapshot: string, openCommand: string[] = ["cursor"], options: HerdrTasksPaneOptions = {}): Promise<HerdrTasksModStatus | null> {
   if (visible && (typeof snapshot !== "string" || !isAbsolute(snapshot))) {
     throw new Error("This Pi instance has no session task snapshot binding. Restart Pi, resume this session, then run /works herdr-on again.");
   }
@@ -119,15 +156,19 @@ export async function setHerdrTasksPaneVisible(ctx: ExtensionContext, visible: b
         const existing = panes.filter((pane) => matches(pane, "pi-tasks"));
         if (!visible) {
           for (const pane of existing) await app(["do", "pane.close", JSON.stringify({ pane: pane.id })], ctx.cwd, ctx.signal);
-          return;
+          return null;
         }
-        if (existing.length) {
+        const status = await installBundledMod(appHome);
+        // A fresh pane loads the mod code it finds, so a viewer this call refreshed needs a new
+        // pane; focusing the old one would keep rendering the replaced contract.
+        if (existing.length && !status.refreshed.length) {
           const pane = existing[0]!;
           if (typeof pane.id !== "string") throw new Error("The existing Tasks pane has no pane ID.");
           await app(["do", "pane.focus", JSON.stringify({ pane: pane.id })], ctx.cwd, ctx.signal);
           await publishTasksPane(snapshot, pane.id);
-          return;
+          return status;
         }
+        for (const pane of existing) await app(["do", "pane.close", JSON.stringify({ pane: pane.id })], ctx.cwd, ctx.signal);
         if (options.replaceStale) {
           for (const pane of panes) {
             const content = object(pane.content);
@@ -139,7 +180,6 @@ export async function setHerdrTasksPaneVisible(ctx: ExtensionContext, visible: b
           }
         }
         const activity = panes.find((pane) => matches(pane, "pi-loop-monitor"));
-        await installBundledMod(appHome);
         await ensureHerdrTasksHeader(ctx, appHome);
         const args = ["do", "pane.split", JSON.stringify({ pane: activity?.id ?? item.pane, direction: activity ? "down" : "right", mod: "pi-tasks", props: { sessionId: ctx.sessionManager.getSessionId(), snapshot, terminal, openCommand, paneFile: tasksPaneFile(snapshot) } })];
         let result: Record<string, unknown>;
@@ -155,7 +195,7 @@ export async function setHerdrTasksPaneVisible(ctx: ExtensionContext, visible: b
         }
         if (typeof result.pane !== "string") throw new Error("Herdr did not return a Tasks pane ID.");
         await publishTasksPane(snapshot, result.pane);
-        return;
+        return status;
       }
     }
   }

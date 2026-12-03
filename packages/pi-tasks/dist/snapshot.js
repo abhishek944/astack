@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { isTaskDependency } from "./dependency.js";
 import { taskOwner } from "./ownership.js";
@@ -40,23 +40,66 @@ export function validateSnapshot(value, sessionId) {
     for (const todo of value.todos) {
         if (!object(todo) || !id(todo.taskId, "T") || todos.has(todo.taskId) || !text(todo.workId) || !works.has(todo.workId)
             || !text(todo.taskName) || !text(todo.taskInfo) || !integer(todo.createdAt) || !integer(todo.updatedAt)
+            || (todo.revision !== undefined && (!integer(todo.revision) || todo.revision < 1))
+            || (todo.worktree !== undefined && (typeof todo.worktree !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(todo.worktree)))
             || (todo.finalThoughts !== undefined && !text(todo.finalThoughts))
-            || !["active", "blocked", "completed", "cancelled"].includes(String(todo.status))
+            || !["active", "blocked", "completed", "closed", "cancelled"].includes(String(todo.status))
             || Number(todo.taskId.slice(1)) >= value.nextTaskId
             || (todo.blockedReason !== undefined && todo.blockedReason !== null && !text(todo.blockedReason))
             || (todo.status !== "blocked" && todo.blockedReason != null)
             || (todo.dependentOn !== undefined && (todo.status !== "blocked" || !isTaskDependency(todo.dependentOn)))
+            || (todo.blockedAt !== undefined && (todo.status !== "blocked" || !integer(todo.blockedAt)))
+            || (todo.decisionQuestionId !== undefined && (todo.status !== "blocked" || todo.dependentOn !== "user-decision" || typeof todo.decisionQuestionId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_-]*$/u.test(todo.decisionQuestionId)))
             || (todo.completionPercent != null && (!integer(todo.completionPercent) || todo.completionPercent > 100))
-            || (todo.status === "completed" && todo.completionPercent !== 100)
-            || (todo.status !== "completed" && todo.completionPercent === 100)
+            || ((todo.status === "completed" || todo.status === "closed") && todo.completionPercent !== 100)
+            || (todo.status !== "completed" && todo.status !== "closed" && todo.completionPercent === 100)
             || (todo.elapsedMs != null && !integer(todo.elapsedMs)))
             return invalid();
+        if (todo.goal !== undefined) {
+            if (!object(todo.goal) || !text(todo.goal.goal) || !Array.isArray(todo.goal.criteria) || todo.goal.criteria.length === 0
+                || !todo.goal.criteria.every(text) || !integer(todo.goal.revision) || todo.goal.revision < 1)
+                return invalid();
+            if (todo.goal.confirmation !== undefined && (!object(todo.goal.confirmation) || todo.goal.confirmation.revision !== todo.goal.revision
+                || !text(todo.goal.confirmation.questionId) || !text(todo.goal.confirmation.answeredAt)))
+                return invalid();
+        }
+        if (todo.lifecycleDecisions !== undefined && (!Array.isArray(todo.lifecycleDecisions) || todo.lifecycleDecisions.some((decision) => !object(decision) || !["cancel", "reopen"].includes(String(decision.action)) || !text(decision.questionId) || !text(decision.answeredAt) || (decision.reason !== undefined && !text(decision.reason)))))
+            return invalid();
+        if (todo.workerClose !== undefined) {
+            const close = todo.workerClose;
+            if (!object(close) || (close.request === undefined && close.outcome === undefined))
+                return invalid();
+            const request = close.request;
+            if (request !== undefined && (!object(request) || typeof request.terminalId !== "string" || !TERMINAL_ID.test(request.terminalId) || !integer(request.turn) || !integer(request.requestedAt)))
+                return invalid();
+            if (close.outcome !== undefined && close.outcome !== "not-run-absent" && close.outcome !== "unverified-absent" && close.outcome !== "completed")
+                return invalid();
+        }
+        if (todo.closeoutAttempts !== undefined) {
+            if (!Array.isArray(todo.closeoutAttempts))
+                return invalid();
+            for (const attempt of todo.closeoutAttempts) {
+                if (!object(attempt) || !text(attempt.questionId) || !Array.isArray(attempt.batchTaskIds) || !attempt.batchTaskIds.length || !attempt.batchTaskIds.every((item) => id(item, "T")) || new Set(attempt.batchTaskIds).size !== attempt.batchTaskIds.length || !attempt.batchTaskIds.includes(todo.taskId) || !integer(attempt.taskRevision) || !text(attempt.taskName) || !text(attempt.limits)
+                    || !object(attempt.goal) || !text(attempt.goal.goal) || !integer(attempt.goal.revision) || !Array.isArray(attempt.goal.criteria) || !attempt.goal.criteria.length || !attempt.goal.criteria.every(text)
+                    || !object(attempt.goal.confirmation) || attempt.goal.confirmation.revision !== attempt.goal.revision || !text(attempt.goal.confirmation.questionId) || !text(attempt.goal.confirmation.answeredAt)
+                    || !Array.isArray(attempt.results) || attempt.results.length !== attempt.goal.criteria.length
+                    || attempt.results.some((result) => !object(result) || !text(result.criterion) || !text(result.result) || !text(result.evidence))
+                    || (attempt.decision !== undefined && (!object(attempt.decision) || typeof attempt.decision.approved !== "boolean" || !text(attempt.decision.answeredAt) || typeof attempt.decision.feedback !== "string"))
+                    || (attempt.workerClose !== undefined && attempt.workerClose !== "not-run-absent" && attempt.workerClose !== "unverified-absent" && attempt.workerClose !== "completed")
+                    || (attempt.workerCloseRequest !== undefined && (!object(attempt.workerCloseRequest) || typeof attempt.workerCloseRequest.terminalId !== "string" || !TERMINAL_ID.test(attempt.workerCloseRequest.terminalId) || !integer(attempt.workerCloseRequest.turn) || !integer(attempt.workerCloseRequest.requestedAt))))
+                    return invalid();
+                const criteria = attempt.goal.criteria;
+                if (attempt.results.some((result, index) => !object(result) || result.criterion !== criteria[index]))
+                    return invalid();
+            }
+        }
         if (todo.delegatedTimes !== undefined) {
             if (!Array.isArray(todo.delegatedTimes))
                 return invalid();
             const reports = new Set();
             for (const source of todo.delegatedTimes) {
                 if (!object(source) || !text(source.reportPath) || reports.has(source.reportPath)
+                    || (source.reportRoot !== undefined && (!text(source.reportRoot) || !isAbsolute(source.reportRoot)))
                     || (source.elapsedMs !== null && !integer(source.elapsedMs))
                     || (source.workerSessionId !== undefined && (typeof source.workerSessionId !== "string" || !SESSION_ID.test(source.workerSessionId))))
                     return invalid();

@@ -2,6 +2,7 @@ import { stripVTControlCharacters } from "node:util";
 import { copyToClipboard, type ExtensionUIContext, type Theme } from "@earendil-works/pi-coding-agent";
 import { type Component, type OverlayHandle, sliceByColumn, type TUI, type TuiMouseEvent, type TuiMouseEventResult, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { type DelegateLink, delegateLink, focusTerminal } from "../agents/links.js";
+import { blockedDependencyCounts, blockedRowLabel, compactBlockedSummary } from "../blocked.js";
 import type { GitSnapshot, GitStatusCache } from "../git-status.js";
 import { formatWorksMarkdown } from "../markdown.js";
 import { openRepository, openSession } from "../open-repository.js";
@@ -181,7 +182,8 @@ class TasksPanel implements Component {
     if (this.placement === "widget") this.setVisible(width >= 48);
     if (width < 48) return [];
     const { works, error } = readTaskView(this.state);
-    const todos = works.flatMap((work) => work.tasks);
+    const visible = (todos: Todo[]) => todos.filter((todo) => todo.status !== "closed" && todo.status !== "cancelled");
+    const todos = visible(works.flatMap((work) => work.tasks));
     const boxWidth = this.placement === "floating" ? width : Math.min(54, Math.max(48, Math.floor(width * 0.44)));
     const innerWidth = boxWidth - 2;
     const leftPad = this.placement === "widget" ? " ".repeat(Math.max(0, width - boxWidth)) : "";
@@ -203,13 +205,15 @@ class TasksPanel implements Component {
     const delegateRows = new Map<number, { agent: DelegateLink | undefined; start: number }>();
     if (works.length === 0) content.push(metricsColumn(this.theme.fg("muted", "No works yet."), null, null, false, innerWidth, this.theme));
     for (const work of works) {
-      const completed = work.tasks.filter((todo) => todo.status === "completed").length;
-      const summary = workSummaryLine(work.workName, `${completed}/${work.tasks.length}`, contentWidth, this.theme, work.workId);
+      const shown = visible(work.tasks);
+      const completed = shown.filter((todo) => todo.status === "completed").length;
+      const summary = workSummaryLine(work.workName, `${completed}/${shown.length}`, contentWidth, this.theme, work.workId);
       content.push(metricsColumn(summary, workCompletion(work), workTime(work), work.tasks.some((todo) => todo.workingSince !== undefined), innerWidth, this.theme));
-      for (const todo of work.tasks) {
+      for (const todo of shown) {
         const agent = delegateLink(todo.taskInfo);
         const lead = `  ${todoIcon(todo.status, this.theme)} ${recordId(todo.taskId, this.theme)} `;
-        const label = `${lead}${ownerBadge(todo.taskInfo, this.theme, Boolean(agent))} ${this.theme.fg(todo.status === "completed" ? "muted" : "text", safeSingleLine(todo.taskName))}`;
+        const blocked = blockedRowLabel(todo);
+        const label = `${lead}${ownerBadge(todo.taskInfo, this.theme, Boolean(agent))} ${this.theme.fg(todo.status === "completed" ? "muted" : "text", safeSingleLine(todo.taskName))}${blocked === undefined ? "" : ` ${this.theme.fg("warning", `· ${blocked}`)}`}`;
         delegateRows.set(content.length, { agent, start: visibleWidth(lead) });
         content.push(metricsColumn(label, taskCompletion(todo), taskTime(todo), todo.workingSince !== undefined, innerWidth, this.theme));
       }
@@ -323,11 +327,17 @@ class TasksPanel implements Component {
   }
 
   private renderHeader(width: number, leftPadWidth: number, todos: Todo[], suffix = ""): string {
-    const counts: Record<TodoStatus, number> = { active: 0, blocked: 0, completed: 0, cancelled: 0 };
+    const counts: Record<TodoStatus, number> = { active: 0, blocked: 0, completed: 0, closed: 0, cancelled: 0 };
     for (const todo of todos) counts[todo.status]++;
-    const statuses: TodoStatus[] = ["blocked", "active", "completed", "cancelled"];
-    const summary = statuses.filter((status) => counts[status] > 0)
-      .map((status) => `${counts[status]}${todoIcon(status, this.theme)}`).join(" ");
+    // One aggregate blocked count made 2 user blockers + 1 agent wait read as
+    // "3 blocked on me". Keep the classes visible wherever the header fits.
+    const parts: string[] = [];
+    const blockedSummary = compactBlockedSummary(blockedDependencyCounts(todos));
+    if (blockedSummary) parts.push(blockedSummary);
+    for (const status of ["active", "completed", "cancelled"] as const) {
+      if (counts[status] > 0) parts.push(`${counts[status]}${todoIcon(status, this.theme)}`);
+    }
+    const summary = parts.join(" ");
     const copyAction = this.copying
       ? this.theme.fg("dim", "[Copying…]")
       : this.theme.fg("accent", this.theme.bold("[Copy]"));
@@ -481,7 +491,7 @@ function workSummaryLine(name: string, count: string, width: number, theme: Them
 }
 
 export function todoIcon(status: TodoStatus, theme: Theme): string {
-  if (status === "completed") return theme.fg("success", "✓");
+  if (status === "completed" || status === "closed") return theme.fg("success", "✓");
   if (status === "active") return theme.fg("accent", "▶");
   if (status === "blocked") return theme.fg("warning", "!");
   if (status === "cancelled") return theme.fg("error", "×");

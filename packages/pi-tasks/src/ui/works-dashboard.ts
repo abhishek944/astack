@@ -11,6 +11,7 @@ import {
   wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
 import { type DelegateLink, delegateLink, focusTerminal } from "../agents/links.js";
+import { blockedDependencyCounts, blockedRowLabel, compactBlockedSummary } from "../blocked.js";
 import { dependentOnLabel } from "../dependency.js";
 import type { GitStatusCache } from "../git-status.js";
 import { formatWorksMarkdown } from "../markdown.js";
@@ -102,8 +103,9 @@ export class WorksDashboard implements Component, Focusable {
     const terminalRows = this.tui.terminal.rows || process.stdout.rows || 30;
     const dialogHeight = Math.max(8, Math.min(36, Math.floor(terminalRows * 0.82)));
     const activeTodos = todos.filter((todo) => todo.status === "active").length;
-    const completedTodos = todos.filter((todo) => todo.status === "completed").length;
-    const summary = `${works.length} works · ${activeTodos} todos active · ${completedTodos}/${todos.length} completed · session scoped`;
+    const completedTodos = todos.filter((todo) => todo.status === "completed" || todo.status === "closed").length;
+    const blocked = compactBlockedSummary(blockedDependencyCounts(todos));
+    const summary = `${works.length} works · ${activeTodos} todos active${blocked ? ` · ${blocked}` : ""} · ${completedTodos}/${todos.length} completed · session scoped`;
 
     const listHeight = Math.max(0, dialogHeight - CHROME_LINES);
     if (listHeight > 0) this.keepSelectionVisible(items, listHeight);
@@ -277,12 +279,12 @@ export class WorksDashboard implements Component, Focusable {
     const selected = item.key === this.selectedKey;
     const prefix = selected ? this.theme.fg("accent", "▶ ") : "  ";
     if (item.kind === "work") {
-      const done = item.work.tasks.filter((todo) => todo.status === "completed").length;
+      const done = item.work.tasks.filter((todo) => todo.status === "completed" || todo.status === "closed").length;
       const metadata = this.theme.fg("dim", `${done}/${item.work.tasks.length} completed`);
       const label = `${prefix}${this.theme.bold(`${recordId(item.work.workId, this.theme)} ${safeSingleLine(item.work.workName)}`)} ${metadata}`;
       return metricsColumn(label, workCompletion(item.work), workTime(item.work), item.work.tasks.some((todo) => todo.workingSince !== undefined), width, this.theme);
     }
-    const metadata = this.theme.fg("dim", item.todo.status);
+    const metadata = this.theme.fg(item.todo.status === "blocked" ? "warning" : "dim", blockedRowLabel(item.todo) ?? item.todo.status);
     const label = `${prefix}  ${todoIcon(item.todo.status, this.theme)} ${recordId(item.todo.taskId, this.theme)} ${ownerBadge(item.todo.taskInfo, this.theme, Boolean(delegateLink(item.todo.taskInfo)))} ${safeSingleLine(item.todo.taskName)} ${metadata}`;
     const line = metricsColumn(label, taskCompletion(item.todo), taskTime(item.todo), item.todo.workingSince !== undefined, width, this.theme);
     const start = visibleWidth(`${prefix}  ${todoIcon(item.todo.status, this.theme)} ${recordId(item.todo.taskId, this.theme)} `);
@@ -331,12 +333,20 @@ export class WorksDashboard implements Component, Focusable {
     const lines = ["", ...wrap(this.theme.bold(safeSingleLine(name))), ""];
     if (task) {
       lines.push(...wrap(this.theme.fg("muted", `${recordId(item.work.workId, this.theme)} ${safeSingleLine(item.work.workName)}`)), "");
-      const status = `${todoIcon(task.status, this.theme)} ${task.status}`;
+      const blocked = blockedRowLabel(task);
+      const status = `${todoIcon(task.status, this.theme)} ${task.status}${blocked ? ` · ${blocked}` : ""}`;
       lines.push(...wrap(`${status} · ${formatCompletion(taskCompletion(task))} complete · Time: ${formatTime(taskTime(task))}`), "");
     } else {
       lines.push(...wrap(`${formatCompletion(workCompletion(item.work))} complete · Time (task effort): ${formatTime(workTime(item.work))}`), "");
     }
     if (task) {
+      if (task.goal) {
+        lines.push(this.theme.fg("accent", this.theme.bold("Goal")));
+        lines.push(...safeMultiline(task.goal.goal).flatMap(wrap));
+        lines.push(this.theme.fg("accent", this.theme.bold("Acceptance criteria")));
+        for (const criterion of task.goal.criteria) lines.push(...safeMultiline(`• ${criterion}`).flatMap(wrap));
+        lines.push("");
+      }
       const dependency = dependentOnLabel(task.dependentOn);
       lines.push(this.theme.fg("accent", this.theme.bold(dependency === undefined ? "Final thoughts" : `Final thoughts · Dependent on: ${dependency}`)));
       const thoughts = finalThoughtsFor(task) ?? "No final thoughts recorded.";

@@ -1,15 +1,17 @@
 /** Session-scoped work and todo tracking for Pi. */
+
+import { basename } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { registerDelegationBridge } from "./agents/delegation.js";
 import { delegateLink, focusTerminal } from "./agents/links.js";
 import { registerTaskAutoContinue } from "./auto-continue.js";
+import { blockedAuditPrompt } from "./blocked.js";
 import { registerWorksCommand } from "./command.js";
 import { registerDelegatedTimeTools } from "./delegated-time.js";
 import { GitStatusCache } from "./git-status.js";
-import { setHerdrTasksPaneVisible } from "./herdr-panel.js";
+import { type HerdrTasksModStatus, setHerdrTasksPaneVisible } from "./herdr-panel.js";
 import { openRepository, openSession, readOpenCommand } from "./open-repository.js";
 import { readHerdrPanelSettings, readPanelSettings } from "./panel-settings.js";
-import { registerTaskReflection } from "./reflection.js";
 import { TaskState } from "./state.js";
 import { safeSingleLine } from "./text.js";
 import { registerTaskTiming } from "./timing.js";
@@ -26,6 +28,12 @@ export default function tasksExtension(pi: ExtensionAPI): void {
   let visibleMode: "floating" | "widget" = "floating";
   panel = new TasksPanelHost(state, git, getOpenCommand);
 
+  // A refreshed viewer is a package upgrade, not a failure; keep the replaced files findable.
+  const notifyModRefresh = (ctx: ExtensionContext, status: HerdrTasksModStatus | null): void => {
+    if (!status?.backups.length) return;
+    ctx.ui.notify(`Refreshed the installed Herdr Tasks mod for this pi-tasks version. Previous files: ${status.backups.map((path) => basename(path)).join(", ")}.`, "info");
+  };
+
   async function openHerdrTasksPaneOnStart(ctx: ExtensionContext): Promise<void> {
     if (!process.env.HC_TERMINAL_ID) return;
     let enabled: boolean;
@@ -37,7 +45,8 @@ export default function tasksExtension(pi: ExtensionAPI): void {
     }
     if (!enabled) return;
     try {
-      await setHerdrTasksPaneVisible(ctx, true, state.snapshotPath, getOpenCommand(), { replaceStale: true });
+      const status = await setHerdrTasksPaneVisible(ctx, true, state.snapshotPath, getOpenCommand(), { replaceStale: true });
+      notifyModRefresh(ctx, status);
     } catch {
       // The native pane is an optional display; /works herdr-on reports the reason.
     }
@@ -48,14 +57,14 @@ export default function tasksExtension(pi: ExtensionAPI): void {
   registerTaskTiming(pi, state);
   registerDelegationBridge(pi, state);
   registerTrackingGuidance(pi);
-  registerTaskReflection(pi);
   registerTaskAutoContinue(pi, state);
   registerWorksCommand(pi, state, git, getOpenCommand, async (requested, ctx) => {
     if (requested === "herdr-on" || requested === "herdr-off") {
       try {
         const visible = requested === "herdr-on";
-        await setHerdrTasksPaneVisible(ctx, visible, visible ? state.snapshotPath : "", visible ? getOpenCommand() : undefined);
+        const status = await setHerdrTasksPaneVisible(ctx, visible, visible ? state.snapshotPath : "", visible ? getOpenCommand() : undefined);
         ctx.ui.notify(visible ? "Opened the Herdr Tasks pane." : "Closed this session’s Herdr Tasks pane.", "info");
+        notifyModRefresh(ctx, status);
       } catch (error) {
         ctx.ui.notify(error instanceof Error ? safeSingleLine(error.message) : "Could not change the Herdr Tasks pane visibility.", "error");
       }
@@ -120,6 +129,24 @@ export default function tasksExtension(pi: ExtensionAPI): void {
       panel?.attach(ctx.ui, ctx.cwd, ctx.sessionManager.getSessionId());
       await openHerdrTasksPaneOnStart(ctx);
     }
+    // A reload/restart stops decision watchers and agent monitors. Surface every
+    // blocked record once for any restored start (startup, /reload, resume) so a
+    // stale blocker cannot survive silently. A fresh fork keeps its isolation; a
+    // new session has no inherited store. This audit changes nothing itself.
+    if (event.reason === "startup" || event.reason === "reload" || event.reason === "resume") {
+      const audit = blockedAuditPrompt(state.listTodos({ status: "blocked" }));
+      if (audit) {
+        pi.sendMessage({
+          customType: "pi-tasks-review",
+          content: [
+            "[pi-tasks] Session-start blocked-task audit after a resume. No task status was changed; reloads and session switches stop decision watchers and agent monitors, so a retained blocker may no longer have a live wake.",
+            audit,
+            "If a linked decision page is still needed, call WaitForAnswer once to re-arm its watcher. If it is superseded, withdraw it and update every linked task in the same turn. Do not clear a genuine blocker or change a task merely to end this audit.",
+          ].join("\n\n"),
+          display: true,
+        }, { triggerTurn: true, deliverAs: "followUp" });
+      }
+    }
   });
 
   pi.on("tool_result", (event) => {
@@ -132,4 +159,4 @@ export default function tasksExtension(pi: ExtensionAPI): void {
   });
 }
 
-export type { DelegatedTime, Todo, TodoStatus, Work, WorkWithTodos } from "./types.js";
+export type { CloseoutAttempt, DelegatedTime, TaskGoal, Todo, TodoStatus, Work, WorkWithTodos } from "./types.js";

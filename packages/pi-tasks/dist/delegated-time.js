@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { lstat, mkdir, readFile, realpath, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { link, lstat, mkdir, readFile, realpath, rename, stat, unlink, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { withFileMutationQueue } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
@@ -93,14 +93,14 @@ async function readReport(path) {
     return data;
 }
 /**
- * Validate an existing timing descriptor for a delegated assignment before registration.
- * A fresh descriptor has no worker session or tasks yet; that is a placeholder, not a
- * measurement. Callers must report it as unknown until the worker exports real effort.
+ * Validate an existing timing report for a delegated assignment. Legacy reports may
+ * contain a placeholder; new assignments register the expected path in task state
+ * and create no report until the worker exports measured effort.
  */
-export async function inspectTimingReport(ctx, taskDir, workId, taskId, reportPath) {
+export async function inspectTimingReport(ctx, taskDir, workId, taskId, reportPath, reportRoot = ctx.cwd) {
     const sessionId = ctx.sessionManager.getSessionId();
-    const directory = await reportDirectory(ctx.cwd, resolve(ctx.cwd, taskDir));
-    const actual = await reportFile(ctx.cwd, reportPath);
+    const directory = await reportDirectory(reportRoot, resolve(reportRoot, taskDir));
+    const actual = await reportFile(reportRoot, reportPath);
     if (dirname(actual) !== directory)
         throw new Error("Timing report is not in the delegated task directory.");
     const report = await readReport(actual);
@@ -109,15 +109,14 @@ export async function inspectTimingReport(ctx, taskDir, workId, taskId, reportPa
     }
     return { reportPath: actual, timing: report.workerSessionId === null ? "placeholder" : "measured", workerSessionId: report.workerSessionId };
 }
-export async function createTimingReport(ctx, taskDir, workId, taskId) {
+export async function createTimingReport(ctx, taskDir, workId, taskId, reportRoot = ctx.cwd) {
     const sessionId = ctx.sessionManager.getSessionId();
-    if (!SESSION_ID.test(sessionId))
-        throw new Error("Invalid parent session ID for timing handoff.");
-    const directory = await ensureReportDirectory(ctx.cwd, resolve(ctx.cwd, taskDir));
-    const path = resolve(directory, `delegated-time-${randomUUID()}.json`);
-    const report = { version: 1, parentSessionId: sessionId, parentWorkId: workId, parentTaskId: taskId, workerSessionId: null, tasks: [] };
-    await withFileMutationQueue(path, () => writeFile(path, `${JSON.stringify(report, null, 2)}\n`, { flag: "wx", mode: 0o600 }));
-    return path;
+    if (!SESSION_ID.test(sessionId) || !WORK_ID.test(workId) || !TASK_ID.test(taskId))
+        throw new Error("Invalid parent identity for timing handoff.");
+    const directory = await ensureReportDirectory(reportRoot, resolve(reportRoot, taskDir));
+    if (basename(directory) !== taskId || basename(dirname(directory)) !== workId || basename(dirname(dirname(directory))) !== sessionId)
+        throw new Error("Timing directory does not match the parent assignment.");
+    return resolve(directory, `delegated-time-${randomUUID()}.json`);
 }
 function measuredTotal(report) {
     if (!report.tasks.length || report.tasks.some((task) => task.elapsedMs === null))
@@ -143,9 +142,28 @@ export function registerDelegatedTimeTools(pi, state) {
         ...execution,
         async execute(_id, params, _signal, _update, ctx) {
             requireMainWork();
-            const path = await reportFile(ctx.cwd, params.reportPath);
-            return withFileMutationQueue(path, async () => {
-                const previous = await readReport(path);
+            const requested = resolve(ctx.cwd, params.reportPath);
+            const directory = await reportDirectory(ctx.cwd, dirname(requested));
+            if (!/^delegated-time-[0-9a-f-]{36}\.json$/i.test(basename(requested)) || requested !== resolve(directory, basename(requested)))
+                throw new Error("Invalid timing report path.");
+            return withFileMutationQueue(requested, async () => {
+                let previous;
+                let exists = true;
+                try {
+                    previous = await readReport(await reportFile(ctx.cwd, requested));
+                }
+                catch (error) {
+                    if (error.code !== "ENOENT")
+                        throw error;
+                    exists = false;
+                    const parentTaskId = basename(directory);
+                    const parentWorkId = basename(dirname(directory));
+                    const parentSessionId = basename(dirname(dirname(directory)));
+                    if (!TASK_ID.test(parentTaskId) || !WORK_ID.test(parentWorkId) || !SESSION_ID.test(parentSessionId))
+                        throw new Error("Timing report directory does not identify a parent assignment.");
+                    previous = { version: 1, parentSessionId, parentWorkId, parentTaskId, workerSessionId: null, tasks: [] };
+                }
+                const path = requested;
                 const workerSessionId = ctx.sessionManager.getSessionId();
                 if (!SESSION_ID.test(workerSessionId) || workerSessionId === previous.parentSessionId)
                     throw new Error("Timing export requires a distinct worker session.");
@@ -168,7 +186,10 @@ export function registerDelegatedTimeTools(pi, state) {
                 const temporary = `${path}.${randomUUID()}.tmp`;
                 try {
                     await writeFile(temporary, `${JSON.stringify(report, null, 2)}\n`, { flag: "wx", mode: 0o600 });
-                    await rename(temporary, path);
+                    if (exists)
+                        await rename(temporary, path);
+                    else
+                        await link(temporary, path);
                 }
                 finally {
                     await unlink(temporary).catch((error) => { if (error.code !== "ENOENT")
@@ -193,14 +214,25 @@ export function registerDelegatedTimeTools(pi, state) {
                 throw new Error("This task has no timing handoff registered by AgentCreate.");
             const updates = [];
             for (const source of todo.delegatedTimes) {
-                const path = await reportFile(ctx.cwd, source.reportPath);
+                const root = source.reportRoot ?? ctx.cwd;
+                let path;
+                try {
+                    path = await reportFile(root, source.reportPath);
+                }
+                catch (error) {
+                    if (error.code !== "ENOENT")
+                        throw error;
+                    await reportDirectory(root, dirname(source.reportPath));
+                    updates.push({ reportPath: source.reportPath, reportRoot: source.reportRoot, workerSessionId: source.workerSessionId, elapsedMs: null });
+                    continue;
+                }
                 const report = await readReport(path);
                 if (report.parentSessionId !== ctx.sessionManager.getSessionId() || report.parentWorkId !== todo.workId || report.parentTaskId !== todo.taskId) {
                     throw new Error("Timing report belongs to another parent assignment.");
                 }
                 if (source.workerSessionId && source.workerSessionId !== report.workerSessionId)
                     throw new Error("Timing report belongs to another worker session.");
-                updates.push({ reportPath: source.reportPath, workerSessionId: report.workerSessionId ?? undefined, elapsedMs: measuredTotal(report) });
+                updates.push({ reportPath: source.reportPath, reportRoot: source.reportRoot, workerSessionId: report.workerSessionId ?? undefined, elapsedMs: measuredTotal(report) });
             }
             for (const source of updates)
                 state.setDelegatedTime(todo.taskId, source);

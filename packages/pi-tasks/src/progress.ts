@@ -1,7 +1,7 @@
 import type { Todo, WorkWithTodos } from "./types.js";
 
 export function taskCompletion(todo: Todo): number | null {
-  if (todo.status === "completed") return 100;
+  if (todo.status === "completed" || todo.status === "closed") return 100;
   const value = todo.completionPercent;
   return typeof value === "number" && Number.isInteger(value) && value >= 0 && value < 100 ? value : null;
 }

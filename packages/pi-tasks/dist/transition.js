@@ -6,9 +6,9 @@ function blockedKind(dependentOn) {
     return undefined;
 }
 /**
- * Map one TodoUpdate state change to its reflection kind. Ordinary same-status
+ * Map one TodoUpdate state change to its review kind. Ordinary same-status
  * edits emit nothing, except a blocked task whose dependency changes class:
- * that is a genuinely new wait and needs its own reflection.
+ * that is a genuinely new wait and needs its own review.
  */
 export function todoTransition(previous, todo) {
     if (previous?.status === todo.status) {

@@ -15,6 +15,8 @@ export const MAX_TODOS = 500;
 /** File-backed session state. Only the binding lives here, never an authoritative record cache. */
 export class TaskState {
   private binding: { sessionId: string; path: string } | undefined;
+  /** An explicit working=false pause lasts until the next run boundary. */
+  private autoTimingPaused = false;
 
   constructor(_pi: ExtensionAPI, private readonly onChange: () => void) {}
 
@@ -110,9 +112,25 @@ export class TaskState {
   }
 
   clearWorking(): void {
+    // Every run boundary also ends an explicit pause.
+    this.autoTimingPaused = false;
     if (!this.binding) return;
     if (!this.read().focusedTaskId) return;
     this.change((snapshot) => { saveInterval(snapshot); delete snapshot.focusedTaskId; });
+  }
+
+  /**
+   * Select the only eligible task when execution begins, so routine work needs
+   * no separate working=true call. Explicit choices and pauses always win, and
+   * timing starts only while the agent is actually running.
+   */
+  autoSelectWorking(): void {
+    if (!this.binding || this.autoTimingPaused) return;
+    if (!soleEligibleTask(this.read())) return;
+    this.change((snapshot) => {
+      const taskId = soleEligibleTask(snapshot);
+      if (taskId !== undefined) selectWorking(snapshot, taskId, true);
+    });
   }
 
   createWork(workName: string, workInfo: string): Work {
@@ -139,6 +157,7 @@ export class TaskState {
   deleteWork(workId: string): boolean {
     return this.change((snapshot) => {
       if (!snapshot.works.some((work) => work.workId === workId)) return false;
+      if (snapshot.todos.some((todo) => todo.workId === workId && !isUnstartedTask(todo))) throw new Error("A Work holding retained tasks cannot be deleted; only a task with no recorded work may be removed.");
       if (snapshot.todos.some((todo) => todo.workId === workId && todo.taskId === snapshot.focusedTaskId)) { saveInterval(snapshot); delete snapshot.focusedTaskId; }
       snapshot.works = snapshot.works.filter((work) => work.workId !== workId);
       snapshot.todos = snapshot.todos.filter((todo) => todo.workId !== workId);
@@ -146,31 +165,58 @@ export class TaskState {
     });
   }
 
-  createTodo(input: { workId: string; taskName: string; taskInfo: string; finalThoughts?: string; status?: TodoStatus; completionPercent?: number | null; blockedReason?: string | null; dependentOn?: TaskDependency | null }): Todo {
-    const { workId, taskName, taskInfo, finalThoughts, status = "active", completionPercent, blockedReason, dependentOn } = input;
+  createTodo(input: { workId: string; taskName: string; taskInfo: string; goal: { goal: string; criteria: string[] }; finalThoughts?: string; completionPercent?: number | null }): Todo {
+    const { workId, taskName, taskInfo, goal, finalThoughts, completionPercent } = input;
     return this.change((snapshot) => {
       if (!snapshot.works.some((work) => work.workId === workId)) throw new Error(`Work ${workId} not found.`);
       if (snapshot.todos.length >= MAX_TODOS) throw new Error(`Maximum of ${MAX_TODOS} todos reached.`);
-      validateCompletion(status, completionPercent);
+      validateCompletion("active", completionPercent);
       const now = Date.now();
-      const dependency = normalizeDependency(status, dependentOn, undefined);
-      const todo: Todo = { taskId: `T${snapshot.nextTaskId++}`, workId, taskName: requiredName(taskName, "taskName"), taskInfo: requiredText(taskInfo, "taskInfo"), finalThoughts: optionalThoughts(finalThoughts), status,
-        blockedReason: normalizeBlockedReason(status, blockedReason, undefined), ...(dependency === undefined ? {} : { dependentOn: dependency }), completionPercent: status === "completed" ? 100 : completionPercent ?? null, elapsedMs: 0, createdAt: now, updatedAt: now };
+      const worktree = process.env.PI_WORKTREE_NAME;
+      if (worktree !== undefined && !/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(worktree)) throw new Error("Invalid inherited worktree name.");
+      const todo: Todo = { taskId: `T${snapshot.nextTaskId++}`, workId, taskName: requiredName(taskName, "taskName"), revision: 1, goal: normalizeGoal(goal, 1), ...(worktree === undefined ? {} : { worktree }), taskInfo: requiredText(taskInfo, "taskInfo"), finalThoughts: optionalThoughts(finalThoughts), status: "active",
+        completionPercent: completionPercent ?? null, elapsedMs: 0, createdAt: now, updatedAt: now };
       snapshot.todos.push(todo);
       return todo;
     });
   }
 
-  updateTodo(taskId: string, patch: Partial<Pick<Todo, "taskName" | "taskInfo" | "finalThoughts" | "status" | "blockedReason" | "dependentOn" | "completionPercent">> & { working?: boolean }): Todo {
+  setGoal(taskId: string, input: { goal: string; criteria: string[] }): Todo {
     return this.change((snapshot) => {
+      const todo = snapshot.todos.find((item) => item.taskId === taskId);
+      if (!todo) throw new Error("Goal updates require an existing task.");
+      const next = normalizeGoal(input, (todo.goal?.revision ?? 0) + 1);
+      if (todo.goal && todo.goal.goal === next.goal && JSON.stringify(todo.goal.criteria) === JSON.stringify(next.criteria)) return todo;
+      if (todo.status !== "active" && todo.status !== "blocked") throw new Error("Return the task to active before changing its goal.");
+      if (snapshot.focusedTaskId === taskId) { saveInterval(snapshot); delete snapshot.focusedTaskId; }
+      todo.goal = next;
+      todo.revision = (todo.revision ?? 0) + 1;
+      todo.updatedAt = Date.now();
+      return todo;
+    });
+  }
+
+  updateTodo(taskId: string, patch: Partial<Pick<Todo, "taskName" | "taskInfo" | "finalThoughts" | "status" | "blockedReason" | "dependentOn" | "decisionQuestionId" | "completionPercent">> & { working?: boolean }): Todo {
+    if (patch.working === false) this.autoTimingPaused = true;
+    const todo = this.change((snapshot) => {
       const current = snapshot.todos.find((todo) => todo.taskId === taskId);
       if (!current) throw new Error(`Todo ${taskId} not found.`);
       const status = patch.status ?? current.status;
+      if (current.status === "closed" && (status !== "closed" || patch.taskInfo === undefined || patch.taskName !== undefined || patch.finalThoughts !== undefined || patch.blockedReason !== undefined || patch.dependentOn !== undefined || patch.decisionQuestionId !== undefined || patch.completionPercent !== undefined || patch.working !== undefined)) throw new Error("Reopen this closed task through an explicit human decision before editing it.");
+      if (status === "closed" && current.status !== "completed" && current.status !== "closed") throw new Error("Close a task after its verified completion.");
+      if (status === "cancelled" && current.status !== "cancelled") throw new Error("Cancellation requires explicit human authorization.");
+      if (current.status === "cancelled" && status !== "cancelled") throw new Error("Reopening a cancelled task requires explicit human authorization.");
       const transitioned = status !== current.status;
       validateCompletion(status, patch.completionPercent);
       const blockedReason = normalizeBlockedReason(status, patch.blockedReason, current);
       const dependency = normalizeDependency(status, patch.dependentOn, current);
       const dependencyCleared = (patch.dependentOn !== undefined || transitioned) && dependency === undefined;
+      const decisionQuestionId = normalizeDecisionQuestionId(status, dependency, patch.decisionQuestionId, current);
+      const decisionQuestionCleared = status !== "blocked" || dependency !== "user-decision";
+      // A different blocked class is a new wait, so its age starts now; an
+      // unrelated edit to a blocked record preserves the recorded start.
+      const blockedClassChanged = status === "blocked"
+        && (current.status !== "blocked" || current.dependentOn !== dependency);
       const normalized = compactPatch({
         taskName: patch.taskName === undefined ? undefined : requiredName(patch.taskName, "taskName"),
         taskInfo: patch.taskInfo === undefined ? undefined : requiredText(patch.taskInfo, "taskInfo"),
@@ -178,6 +224,7 @@ export class TaskState {
         status: patch.status,
         blockedReason: patch.blockedReason !== undefined || transitioned ? blockedReason : undefined,
         dependentOn: patch.dependentOn !== undefined && dependency !== undefined ? dependency : undefined,
+        decisionQuestionId: decisionQuestionId === undefined ? undefined : decisionQuestionId,
         completionPercent: patch.completionPercent,
       });
       if (Object.keys(normalized).length === 0 && patch.working === undefined && patch.finalThoughts === undefined) throw new Error("TodoUpdate requires at least one changed field.");
@@ -185,8 +232,21 @@ export class TaskState {
       const canWork = effective.status === "active" && taskOwner(effective.taskInfo) === "self";
       if (patch.working === true && !canWork) throw new Error("working=true requires an active task with owner: self in this session.");
       if (snapshot.focusedTaskId === taskId && (!canWork || patch.working === false)) { saveInterval(snapshot); delete snapshot.focusedTaskId; }
+      const changed = (patch.taskName !== undefined && normalized.taskName !== current.taskName)
+        || (patch.taskInfo !== undefined && normalized.taskInfo !== current.taskInfo)
+        || (patch.finalThoughts !== undefined && optionalThoughts(patch.finalThoughts) !== current.finalThoughts)
+        || transitioned
+        || (patch.blockedReason !== undefined && blockedReason !== current.blockedReason)
+        || (patch.dependentOn !== undefined && dependency !== current.dependentOn)
+        || (patch.decisionQuestionId !== undefined && decisionQuestionId !== current.decisionQuestionId)
+        || (patch.completionPercent !== undefined && patch.completionPercent !== current.completionPercent);
       Object.assign(current, normalized, { updatedAt: Date.now() });
+      if (changed) current.revision = (current.revision ?? 0) + 1;
       if (dependencyCleared) delete current.dependentOn;
+      if (decisionQuestionCleared) delete current.decisionQuestionId;
+      if (status === "blocked") {
+        if (blockedClassChanged) current.blockedAt = Date.now();
+      } else delete current.blockedAt;
       // A new status is a new statement. Keep an explicitly supplied thought;
       // otherwise drop the old one so blocked, resumed, and completed rows never
       // show a stale message from the previous state. A completion without a
@@ -202,6 +262,101 @@ export class TaskState {
       if (patch.working !== undefined) selectWorking(snapshot, taskId, patch.working);
       return current;
     });
+    // Becoming the only eligible task during a run is the moment its work begins.
+    this.autoSelectWorking();
+    return todo;
+  }
+
+  /** Record the one worker /close request for a completed delegated task. */
+  beginWorkerClose(taskId: string, terminalId: string, turn: number): Todo {
+    return this.change((snapshot) => {
+      const todo = snapshot.todos.find((item) => item.taskId === taskId);
+      if (todo?.status !== "completed") throw new Error("Worker /close requires a completed task.");
+      if (todo.workerClose?.request) throw new Error("A worker close request was already recorded; inspect its outcome rather than sending it again.");
+      todo.workerClose = { ...todo.workerClose, request: { terminalId, turn, requestedAt: Date.now() } };
+      todo.revision = (todo.revision ?? 0) + 1;
+      todo.updatedAt = Date.now();
+      return todo;
+    });
+  }
+
+  /** Close a completed task after its worker /close was verified. */
+  closeWorker(taskId: string, terminalId: string): Todo {
+    return this.change((snapshot) => {
+      const todo = snapshot.todos.find((item) => item.taskId === taskId);
+      if (todo?.status !== "completed" || todo.workerClose?.request?.terminalId !== terminalId) throw new Error("A verified worker /close is required before this task can close.");
+      todo.workerClose = { ...todo.workerClose, outcome: "completed" };
+      todo.status = "closed";
+      todo.completionPercent = 100;
+      todo.revision = (todo.revision ?? 0) + 1;
+      todo.updatedAt = Date.now();
+      return todo;
+    });
+  }
+
+  /** Close a completed task whose worker is confirmed absent. */
+  closeAbsent(taskId: string): Todo {
+    return this.change((snapshot) => {
+      const todo = snapshot.todos.find((item) => item.taskId === taskId);
+      if (todo?.status !== "completed") throw new Error("Worker absence can be verified only for a completed task.");
+      todo.workerClose = { ...todo.workerClose, outcome: todo.workerClose?.request ? "unverified-absent" : "not-run-absent" };
+      todo.status = "closed";
+      todo.completionPercent = 100;
+      todo.revision = (todo.revision ?? 0) + 1;
+      todo.updatedAt = Date.now();
+      return todo;
+    });
+  }
+
+  applyHumanLifecycleDecision(taskId: string, expectedRevision: number, action: "cancel" | "reopen", questionId: string, answeredAt: string, reason?: string): Todo {
+    const decided = this.change((snapshot) => {
+      const todo = snapshot.todos.find((item) => item.taskId === taskId);
+      if (!todo || (todo.revision ?? 0) !== expectedRevision) throw new Error("Task changed since the decision was presented; request a new decision.");
+      if (action === "cancel" && (todo.status === "cancelled" || todo.status === "closed")) throw new Error("Task is already closed or cancelled.");
+      if (action === "reopen" && todo.status !== "cancelled" && todo.status !== "closed") throw new Error("Only a closed or cancelled task can be reopened here.");
+      if (snapshot.focusedTaskId === taskId) { saveInterval(snapshot); delete snapshot.focusedTaskId; }
+      const recordedReason = reason?.trim();
+      todo.status = action === "cancel" ? "cancelled" : "active";
+      todo.lifecycleDecisions = [...(todo.lifecycleDecisions ?? []), { action, questionId, answeredAt, ...(recordedReason ? { reason: recordedReason } : {}) }];
+      todo.blockedReason = null;
+      delete todo.dependentOn;
+      delete todo.blockedAt;
+      delete todo.decisionQuestionId;
+      delete todo.finalThoughts;
+      if (todo.completionPercent === 100) todo.completionPercent = null;
+      todo.revision = (todo.revision ?? 0) + 1;
+      todo.updatedAt = Date.now();
+      return todo;
+    });
+    // Reopened work resumes timing when it is the only eligible task.
+    if (action === "reopen") this.autoSelectWorking();
+    return decided;
+  }
+
+  /** Bind an assignment to one worktree; rebinding an existing task is forbidden. */
+  setWorktree(taskId: string, worktree: string): void {
+    if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(worktree)) throw new Error("Invalid worktree name.");
+    const inherited = process.env.PI_WORKTREE_NAME;
+    if (inherited !== undefined && inherited !== worktree) throw new Error("A worker cannot bind a task to a different worktree.");
+    this.change((snapshot) => {
+      const todo = snapshot.todos.find((item) => item.taskId === taskId);
+      if (!todo) throw new Error(`Todo ${taskId} not found.`);
+      if (todo.worktree !== undefined && todo.worktree !== worktree) throw new Error("Task is already bound to a different worktree.");
+      todo.worktree = worktree;
+      todo.revision = (todo.revision ?? 0) + 1;
+      todo.updatedAt = Date.now();
+    });
+  }
+
+  removeUnstartedDelegatedTime(taskId: string, reportPath: string): void {
+    this.change((snapshot) => {
+      const todo = snapshot.todos.find((item) => item.taskId === taskId);
+      const source = todo?.delegatedTimes?.find((item) => item.reportPath === reportPath);
+      if (!todo || taskOwner(todo.taskInfo) !== "delegate" || !source) throw new Error("Timing registration not found for this delegated task.");
+      if (source.workerSessionId !== undefined || source.elapsedMs !== null) throw new Error("Cannot remove measured delegated timing.");
+      todo.delegatedTimes = todo.delegatedTimes?.filter((item) => item.reportPath !== reportPath);
+      if (!todo.delegatedTimes?.length) delete todo.delegatedTimes;
+    });
   }
 
   setDelegatedTime(taskId: string, source: DelegatedTime): void {
@@ -210,19 +365,32 @@ export class TaskState {
       if (!todo || taskOwner(todo.taskInfo) !== "delegate") throw new Error("Delegated timing requires an existing owner: delegate task.");
       if (!validDelegatedTime(source)) throw new Error("Invalid delegated timing source.");
       const previous = todo.delegatedTimes?.find((entry) => entry.reportPath === source.reportPath);
-      if (previous?.workerSessionId && previous.workerSessionId !== source.workerSessionId) throw new Error("Timing report belongs to another worker session.");
-      todo.delegatedTimes = [...(todo.delegatedTimes ?? []).filter((entry) => entry.reportPath !== source.reportPath), { ...source }];
+      if (previous?.workerSessionId && source.workerSessionId && previous.workerSessionId !== source.workerSessionId) throw new Error("Timing report belongs to another worker session.");
+      if (previous?.reportRoot && source.reportRoot && previous.reportRoot !== source.reportRoot) throw new Error("Timing report root cannot change.");
+      const workerSessionId = source.workerSessionId ?? previous?.workerSessionId;
+      const reportRoot = source.reportRoot ?? previous?.reportRoot;
+      const elapsedMs = source.workerSessionId === undefined && previous?.workerSessionId ? previous.elapsedMs : source.elapsedMs;
+      todo.delegatedTimes = [...(todo.delegatedTimes ?? []).filter((entry) => entry.reportPath !== source.reportPath), { ...source, elapsedMs, ...(reportRoot === undefined ? {} : { reportRoot }), ...(workerSessionId === undefined ? {} : { workerSessionId }) }];
     });
   }
 
   deleteTodo(taskId: string): boolean {
     return this.change((snapshot) => {
-      if (!snapshot.todos.some((todo) => todo.taskId === taskId)) return false;
+      const todo = snapshot.todos.find((item) => item.taskId === taskId);
+      if (!todo) return false;
+      if (!isUnstartedTask(todo)) throw new Error("Retained tasks cannot be deleted; only a task with no recorded work may be removed.");
       if (snapshot.focusedTaskId === taskId) { saveInterval(snapshot); delete snapshot.focusedTaskId; }
       snapshot.todos = snapshot.todos.filter((todo) => todo.taskId !== taskId);
       return true;
     });
   }
+}
+
+/** An active, self-owned task is the only timing candidate. */
+function soleEligibleTask(snapshot: TaskSnapshot): string | undefined {
+  if (!snapshot.agentRunning || snapshot.focusedTaskId !== undefined) return undefined;
+  const eligible = snapshot.todos.filter((todo) => todo.status === "active" && taskOwner(todo.taskInfo) === "self" && !todo.delegatedTimes?.length);
+  return eligible.length === 1 ? eligible[0]!.taskId : undefined;
 }
 
 function saveInterval(snapshot: TaskSnapshot): void {
@@ -247,9 +415,6 @@ function selectWorking(snapshot: TaskSnapshot, taskId: string, working: boolean)
   if (snapshot.agentRunning) todo.workingSince = Date.now();
 }
 
-/** CLI --fork starts with reason startup too. Copied legacy entries alone are
- * not this new session's tasks. A pre-upgrade fork with its own task edits still
- * imports its old view, including the ancestors those edits depended on. */
 function legacyEntries(ctx: ExtensionContext) {
   const entries = ctx.sessionManager.getBranch();
   const tasks = entries.filter((entry) => entry.type === "custom" && entry.customType === TASK_ENTRY_TYPE);
@@ -363,8 +528,19 @@ function normalizeDependency(status: TodoStatus, supplied: TaskDependency | null
   return supplied;
 }
 
+function normalizeDecisionQuestionId(status: TodoStatus, dependency: TaskDependency | undefined, supplied: string | undefined, current: Todo): string | undefined {
+  if (status !== "blocked" || dependency !== "user-decision") {
+    if (supplied !== undefined) throw new Error("decisionQuestionId is only valid for a task blocked on user-decision.");
+    return undefined;
+  }
+  if (supplied === undefined) return current.status === "blocked" && current.dependentOn === "user-decision" ? current.decisionQuestionId : undefined;
+  if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/u.test(supplied)) throw new Error("decisionQuestionId must be a pi-decisions question ID.");
+  return supplied;
+}
+
 function validDelegatedTime(value: DelegatedTime): boolean {
   return !!value && typeof value.reportPath === "string" && value.reportPath.length > 0
+    && (value.reportRoot === undefined || (typeof value.reportRoot === "string" && value.reportRoot.length > 0))
     && (value.elapsedMs === null || validElapsed(value.elapsedMs))
     && (value.workerSessionId === undefined || (typeof value.workerSessionId === "string" && /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(value.workerSessionId)));
 }
@@ -374,8 +550,18 @@ function validElapsed(value: unknown): value is number { return typeof value ===
 function validateCompletion(status: TodoStatus, value: number | null | undefined): void {
   if (value === undefined || value === null) return;
   if (!Number.isInteger(value) || value < 0 || value > 100) throw new Error("completionPercent must be an integer from 0 to 100, or null for unknown.");
-  if (value === 100 && status !== "completed") throw new Error("100% requires verified completion. Set status to completed after verification.");
-  if (status === "completed" && value !== 100) throw new Error("Completed tasks have 100% progress. Reopen the task before reporting partial progress.");
+  if (value === 100 && status !== "completed" && status !== "closed") throw new Error("100% requires verified completion. Set status to completed after verification.");
+  if ((status === "completed" || status === "closed") && value !== 100) throw new Error("Completed tasks have 100% progress. Reopen the task before reporting partial progress.");
+}
+
+function isUnstartedTask(todo: Todo): boolean {
+  return (todo.status === "active" || todo.status === "blocked") && (todo.elapsedMs ?? 0) === 0
+    && !todo.delegatedTimes?.length && !todo.lifecycleDecisions?.length && !todo.closeoutAttempts?.length && !todo.workerClose;
+}
+
+function normalizeGoal(input: { goal: string; criteria: string[] }, revision: number) {
+  if (!Array.isArray(input.criteria) || input.criteria.length === 0) throw new Error("At least one acceptance criterion is required.");
+  return { goal: requiredText(input.goal, "goal"), criteria: input.criteria.map((criterion) => requiredText(criterion, "criterion")), revision };
 }
 
 function requiredText(value: string, field: string): string {

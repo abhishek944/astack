@@ -5,7 +5,8 @@ import { agents, panes, props, readTextFile, run, setShared, shared, terminals, 
 
 const SESSION = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 const TERMINAL = /^(?:[A-Za-z0-9][A-Za-z0-9._-]*\/)?t[0-9a-z]+$/;
-const STATUSES = ["active", "blocked", "completed", "cancelled"];
+const STATUSES = ["active", "blocked", "completed", "closed", "cancelled"];
+const FILTERS = ["all", "active", "blocked", "blocked-user", "blocked-agent", "completed", "cancelled"];
 const DEPENDENCIES = ["user-decision", "another-agent"];
 const DEPENDENCY_LABELS = { "user-decision": "User decision", "another-agent": "Another agent" };
 // The pane this view is drawn in; the opener publishes it because a pane content copy
@@ -27,7 +28,7 @@ function delegate(todo) {
 }
 
 function completion(todo) {
-  if (todo.status === "completed") return 100;
+  if (todo.status === "completed" || todo.status === "closed") return 100;
   return number(todo.completionPercent) && todo.completionPercent < 100 ? todo.completionPercent : null;
 }
 
@@ -63,6 +64,47 @@ function duration(ms) {
   return seconds < 60 ? `${seconds}s` : minutes < 60 ? `${minutes}m ${String(seconds % 60).padStart(2, "0")}s` : hours < 1000 ? `${hours}h ${String(minutes % 60).padStart(2, "0")}m` : `${Math.floor(hours / 24)}d`;
 }
 
+// Legacy blocked records have no blockedAt: omit the age entirely, never an invented or zero one.
+function blockedAge(todo, now = Date.now()) {
+  if (todo.status !== "blocked" || !number(todo.blockedAt)) return null;
+  return Math.max(0, now - todo.blockedAt);
+}
+
+// Null, not a label: callers drop the age when this record does not store one.
+function ageLabel(ms) {
+  if (ms === null) return null;
+  const minutes = Math.floor(ms / 60000);
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 48 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
+}
+
+function blockedLabel(todo, now = Date.now()) {
+  if (todo.status !== "blocked") return null;
+  const dependency = todo.dependentOn === "user-decision" ? "Blocked on you" : todo.dependentOn === "another-agent" ? "Waiting on agents" : "Blocked";
+  const age = ageLabel(blockedAge(todo, now));
+  return age === null ? dependency : dependency + " · " + age;
+}
+
+// A filter names an outcome, not always one stored status. Verified work is completed first and
+// then closed, so Completed lists both: a closed task is finished work that must not disappear
+// from the view the person uses to find finished work.
+function matchesFilter(todo, filter) {
+  if (filter === "all") return true;
+  if (filter === "completed") return todo.status === "completed" || todo.status === "closed";
+  if (filter === "blocked-user") return todo.status === "blocked" && todo.dependentOn === "user-decision";
+  if (filter === "blocked-agent") return todo.status === "blocked" && todo.dependentOn === "another-agent";
+  return todo.status === filter;
+}
+
+// The list and the header counts read this one selection, so a count always equals what its entry
+// shows. All statuses stays the live view a running session needs; finished-and-closed and
+// cancelled records are listed by their own entries instead of by every view.
+function visibleTodos(todos, filter) {
+  if (filter !== "all") return todos.filter((todo) => matchesFilter(todo, filter));
+  return todos.filter((todo) => todo.status !== "closed" && todo.status !== "cancelled");
+}
+
 function validate(value, sessionId) {
   if (!object(value) || value.version !== 1 || value.sessionId !== sessionId || !text(value.cwd) || !number(value.updatedAt)
     || typeof value.agentRunning !== "boolean" || !Array.isArray(value.works) || value.works.length > 100
@@ -76,9 +118,13 @@ function validate(value, sessionId) {
   for (const todo of value.todos) {
     if (!object(todo) || !/^T[1-9][0-9]*$/.test(todo.taskId) || tasks.has(todo.taskId) || !works.has(todo.workId)
       || !text(todo.taskName) || !text(todo.taskInfo) || !STATUSES.includes(todo.status)
+      || (todo.worktree !== undefined && (typeof todo.worktree !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(todo.worktree)))
       || (todo.blockedReason != null && typeof todo.blockedReason !== "string")
       || (todo.dependentOn !== undefined && (todo.status !== "blocked" || !DEPENDENCIES.includes(todo.dependentOn)))
+      || (todo.blockedAt !== undefined && (todo.status !== "blocked" || !number(todo.blockedAt)))
+      || (todo.decisionQuestionId !== undefined && (todo.status !== "blocked" || todo.dependentOn !== "user-decision" || typeof todo.decisionQuestionId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(todo.decisionQuestionId)))
       || (todo.finalThoughts !== undefined && !text(todo.finalThoughts))
+      || (todo.goal !== undefined && (!object(todo.goal) || !text(todo.goal.goal) || !Array.isArray(todo.goal.criteria) || !todo.goal.criteria.every(text)))
       || (todo.workingSince !== undefined && !number(todo.workingSince))
       || (todo.delegatedTimes !== undefined && (!Array.isArray(todo.delegatedTimes) || todo.delegatedTimes.some((source) => !object(source) || (source.elapsedMs !== null && !number(source.elapsedMs)))))) throw new Error("Invalid task in the task snapshot.");
     tasks.add(todo.taskId);
@@ -150,12 +196,14 @@ export default class Tasks extends View {
       const next = validate(JSON.parse(content), this.sessionId);
       if (this.closed) return;
       this.document = next;
+      this.publishCounts(next);
       this.error = "";
       const ids = new Set(next.todos.map((todo) => todo.taskId));
       for (const id of this.expanded) if (!ids.has(id)) this.expanded.delete(id);
       if (!ids.has(this.selected)) this.selected = null;
     } catch (error) {
       this.document = null;
+      this.publishCounts(null);
       this.error = error instanceof Error ? error.message : String(error);
     } finally {
       this.loading = false;
@@ -166,7 +214,15 @@ export default class Tasks extends View {
     }
   }
 
-  close() { this.closed = true; }
+  publishCounts(document) {
+    if (this.paneId === null) return;
+    // Keys are the filter values the header offers, so its lookup by value and the count it shows
+    // cannot drift from the rows a selection lists.
+    const counts = document ? Object.fromEntries(FILTERS.map((filter) => [filter, visibleTodos(document.todos, filter).length])) : null;
+    setShared("pi-tasks-counts:" + this.paneId, counts);
+  }
+
+  close() { this.publishCounts(null); this.closed = true; }
 
   // A pane content copy is given only its creation props, so the opener publishes the hosting pane
   // id beside the snapshot. A pane opened before that hand-off existed carries no `paneFile` prop,
@@ -184,7 +240,12 @@ export default class Tasks extends View {
         published = PANE.test(value) ? value : null;
       } catch { published = null; }
     }
-    this.paneId = published ?? this.paneFromInventory();
+    const next = published ?? this.paneFromInventory();
+    if (this.paneId !== next) {
+      this.publishCounts(null);
+      this.paneId = next;
+      this.publishCounts(null);
+    }
   }
 
   paneFromInventory() {
@@ -198,7 +259,7 @@ export default class Tasks extends View {
 
   statusFilter() {
     const value = this.paneId === null ? "all" : shared("pi-tasks-status:" + this.paneId);
-    return STATUSES.includes(value) ? value : "all";
+    return FILTERS.includes(value) ? value : "all";
   }
 
   // The header owns the menu, so a press in this view must dismiss it: Herdr closes a Select on
@@ -235,7 +296,8 @@ export default class Tasks extends View {
 
   state(todo) {
     return this.running(todo) ? "Running" : todo.status === "blocked" ? "Blocked"
-      : todo.status === "completed" ? "Completed" : todo.status === "cancelled" ? "Cancelled" : "Active; not running";
+      : todo.status === "completed" ? "Completed" : todo.status === "closed" ? "Closed"
+      : todo.status === "cancelled" ? "Cancelled" : "Active; not running";
   }
 
   button(id, label, accessible, callback, t, underlineFocus = false) {
@@ -291,7 +353,7 @@ export default class Tasks extends View {
       return svg("mods/pi-tasks/spinner.svg").size(11).flex_none().text_color(t.working)
         .spin(900).role("image").accessibility_label(state).tooltip(state);
     }
-    const mark = state === "Blocked" ? "!" : state === "Completed" ? "✓" : state === "Cancelled" ? "×" : "○";
+    const mark = state === "Blocked" ? "!" : state === "Completed" || state === "Closed" ? "✓" : state === "Cancelled" ? "×" : "○";
     return div().w(11).flex_none().text_size(12).text_center()
       .text_color(state === "Blocked" ? t.blocked : state === "Completed" ? t.done : t.dim)
       .role("image").accessibility_label(state).tooltip(state).child(mark);
@@ -304,7 +366,7 @@ export default class Tasks extends View {
       return "Unknown effort; no complete measurement is recorded, not zero";
     }
     const state = this.running(todo) && todo.workingSince !== undefined ? "Running own measurement"
-      : todo.status === "completed" || todo.status === "cancelled" ? "Stopped own measurement" : "Saved measurement; not currently running";
+      : todo.status === "completed" || todo.status === "closed" || todo.status === "cancelled" ? "Stopped own measurement" : "Saved measurement; not currently running";
     return state + (todo.delegatedTimes?.length ? "; includes imported delegate effort once" : "; own measured effort");
   }
 
@@ -330,6 +392,8 @@ export default class Tasks extends View {
             if (event.click_count === 1) this.toggleTask(todo, cx);
           }, t).text_size(this.width < 450 ? 11 : 12.5).font_medium())
         .child(div().flex_none().text_size(this.width < 450 ? 9 : 11).text_color(t.dim).child(todo.taskId))
+        .when(todo.status === "blocked", (element) => element.child(div().flex_none().text_size(10).text_color(t.blocked)
+          .child(this.width < 450 ? (ageLabel(blockedAge(todo)) ?? blockedLabel(todo)) : blockedLabel(todo))))
         .when(Boolean(link), (element) => element.child(this.button("agent-" + todo.taskId, "Agent ↗",
           "Focus existing linked agent for " + todo.taskName, (cx) => this.openAgent(todo, cx), t)
           .flex_none().px(5).h(23).text_size(this.width < 450 ? 9 : 10).border(1).border_color(t.input).text_color(t.accent))))
@@ -339,11 +403,18 @@ export default class Tasks extends View {
     if (this.expanded.has(todo.taskId)) {
       const thoughts = this.finalThoughts(todo);
       const dependency = todo.status === "blocked" ? DEPENDENCY_LABELS[todo.dependentOn] : undefined;
+      const age = todo.status === "blocked" ? ageLabel(blockedAge(todo)) : null;
       const detail = v_flex().id("description-" + todo.taskId).flex_none().min_w(0).ml(this.width < 450 ? 20 : 38)
         .pl(23).pr(10).py(10).gap(8).border_l(1).border_color(t.input).text_size(12).text_color(t.muted);
+      if (todo.goal) {
+        detail.child(div().min_w(0).whitespace_normal().child("Goal: " + todo.goal.goal));
+        detail.child(div().min_w(0).text_size(10).text_color(t.dim).child("Acceptance criteria"));
+        for (const criterion of todo.goal.criteria) detail.child(div().min_w(0).whitespace_normal().child("• " + criterion));
+      }
       detail.child(h_flex().min_w(0).gap(8).items_center()
         .child(div().flex_none().text_size(10).text_color(t.dim).child("Final thoughts"))
-        .when(dependency !== undefined, (row) => row.child(div().min_w(0).truncate().text_size(10).text_color(t.blocked).child("Dependent on: " + dependency))));
+        .when(dependency !== undefined, (row) => row.child(div().min_w(0).truncate().text_size(10).text_color(t.blocked).child("Dependent on: " + dependency)))
+        .when(age !== null, (row) => row.child(div().flex_none().text_size(10).text_color(t.blocked).child("Blocked for: " + age))));
       detail.child(div().min_w(0).whitespace_normal().text_color(todo.status === "blocked" ? t.blocked : t.muted)
         .child(thoughts || "No final thoughts recorded."));
       elements.push(detail);
@@ -374,14 +445,19 @@ export default class Tasks extends View {
       this.filter = filter;
       this.scroll.scroll_to_item(0);
     }
+    // A Work is drawn only while it has a task this selection lists, so a Work with no tasks or no
+    // match leaves no empty heading. Records stay untouched.
     const rows = [...this.document.works].reverse().map((work) => {
       const todos = this.document.todos.filter((todo) => todo.workId === work.workId);
-      return { work, todos, shown: filter === "all" ? todos : todos.filter((todo) => todo.status === filter) };
-    }).filter((row) => filter === "all" || row.shown.length > 0);
+      return { work, todos, shown: visibleTodos(todos, filter) };
+    }).filter((row) => row.shown.length > 0);
     const list = v_flex().id("pi-task-list").flex_1().min_h(0).min_w(0).overflow_y_scrollbar().px(this.width < 450 ? 10 : 20).pt(22).pb(20)
       .track_scroll(this.scroll);
     if (!rows.length) {
-      return this.dismissOnPress(root.child(list.child(div().px(10).py(6).text_color(t.muted).child("No " + filter + " tasks."))));
+      // The trigger beside this pane already names the selected status, so the empty state does not
+      // repeat it, and a split blocked entry never leaks its stored value into the copy.
+      return this.dismissOnPress(root.child(list.child(div().px(10).py(6).text_color(t.muted)
+        .child(filter === "all" ? "No tasks yet." : "No matching tasks."))));
     }
     for (const [index, { work, todos, shown }] of rows.entries()) {
       if (index) list.child(div().h(1).flex_none().my(16).bg(t.border));
@@ -406,7 +482,6 @@ export default class Tasks extends View {
         .child(div().w(columns.progress).flex_none().text_right().text_size(this.width < 450 ? 9 : 10).whitespace_nowrap().child("Progress"))
         .child(div().w(columns.time).flex_none().text_right().whitespace_nowrap().child("Effort")));
       for (const todo of shown) list.children(this.taskRow(todo, t, columns));
-      if (!shown.length) list.child(div().px(28).py(6).text_color(t.dim).child("No tasks yet."));
     }
     return this.dismissOnPress(root.child(list));
   }

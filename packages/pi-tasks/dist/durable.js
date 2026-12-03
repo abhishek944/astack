@@ -12,7 +12,7 @@
  * - AgentCreate/Resume/List/Status/Output/Send/Interrupt/Close/Focus need the Herdr CLI
  *   plus Pi nested `executeTool`, which Durable 1.1 `ToolExecutionApi` does not expose.
  * - TaskTimeExport/Import need repository `var/` timing files plus a parent Pi session.
- * - Auto-continuation and TodoUpdate reflection need Pi's `agent_before_settle`/`turn_end` boundaries; the `/works`
+ * - Auto-continuation and TodoUpdate transition review need Pi's `agent_before_settle`/`turn_end` boundaries; the `/works`
  *   command and the TUI panel/overlay are desktop Pi surfaces.
  * - Effort timing (`working` selection, elapsed measurement) needs the Pi agent
  *   lifecycle that pauses timers at loop boundaries; no native equivalent exists, so
@@ -24,6 +24,7 @@
 import { StringEnum } from "@earendil-works/pi-ai";
 import { defineDoc, defineExtension, defineTool } from "@earendil-works/pi-durable";
 import { Type } from "typebox";
+import { blockedAgeMs, formatBlockedAge } from "./blocked.js";
 import { DEPENDENCY_GUIDANCE, dependentOnLabel, isTaskDependency, TASK_DEPENDENCIES } from "./dependency.js";
 import { taskOwner } from "./ownership.js";
 import { safeSingleLine } from "./text.js";
@@ -39,7 +40,7 @@ const tasksDoc = defineDoc({
     fork: "initial",
     initial: () => ({ works: [], todos: [], nextWorkId: 1, nextTaskId: 1 }),
 });
-const StatusSchema = StringEnum(["active", "blocked", "completed", "cancelled"]);
+const StatusSchema = StringEnum(["active", "blocked", "completed", "closed", "cancelled"]);
 const InfoSchema = Type.String({ minLength: 1, maxLength: 10_000 });
 const TaskInfoSchema = Type.String({ minLength: 1, maxLength: 10_000, description: "Hidden coordination metadata for resumption: owner declaration, canonical artifact paths, parent IDs, and necessary execution constraints. Never shown as task text; do not narrate goals or progress here." });
 const FinalThoughtsSchema = Type.String({ description: "The only user-visible task text. One concise update, not a goal, history, list, or section. Completed tasks state the actual result, verification, and remaining limits; active tasks update only for significant changes with no filler; blocked tasks use blockedReason as the authoritative dependency. Never include owner declarations, links, paths, or parent IDs." });
@@ -47,6 +48,7 @@ const NameSchema = Type.String({ minLength: 1, maxLength: 240 });
 const CompletionSchema = Type.Union([Type.Integer({ minimum: 0, maximum: 100 }), Type.Null()]);
 const BlockedReasonSchema = Type.Union([Type.String({ minLength: 1, maxLength: 10_000 }), Type.Null()]);
 const DependencySchema = Type.Union([StringEnum(TASK_DEPENDENCIES), Type.Null()], { description: DEPENDENCY_GUIDANCE });
+const DecisionQuestionSchema = Type.String({ minLength: 1, description: "The pi-decisions questionId this user-decision blocker waits on. Set it when the blocker was presented with SubmitQuestion so a pending page can be re-armed or withdrawn and every linked task reconciled together. Only valid while blocked on user-decision." });
 const MAX_TEXT_BYTES = 50_000;
 const MAX_TEXT_LINES = 2_000;
 function bounded(text) {
@@ -87,16 +89,16 @@ function checkCompletion(status, value) {
     if (!Number.isInteger(value) || value < 0 || value > 100) {
         throw new Error("completionPercent must be an integer from 0 to 100, or null for unknown.");
     }
-    if (value === 100 && status !== "completed") {
+    if (value === 100 && status !== "completed" && status !== "closed") {
         throw new Error("100% requires verified completion. Set status to completed after verification.");
     }
-    if (status === "completed" && value !== 100) {
+    if ((status === "completed" || status === "closed") && value !== 100) {
         throw new Error("Completed tasks have 100% progress. Reopen the task before reporting partial progress.");
     }
 }
 /** Mirrors the desktop completion policy: completed is 100, missing estimates stay unknown. */
 function taskCompletion(status, completionPercent) {
-    if (status === "completed")
+    if (status === "completed" || status === "closed")
         return 100;
     return typeof completionPercent === "number" && Number.isInteger(completionPercent)
         && completionPercent >= 0 && completionPercent < 100 ? completionPercent : null;
@@ -145,10 +147,29 @@ function normalizeDependency(status, supplied, current) {
     }
     return supplied;
 }
+function normalizeDecisionQuestionId(status, dependency, supplied, current) {
+    if (status !== "blocked" || dependency !== "user-decision") {
+        if (supplied !== undefined) {
+            throw new Error("decisionQuestionId is only valid for a task blocked on user-decision.");
+        }
+        return undefined;
+    }
+    if (supplied === undefined) {
+        return current?.status === "blocked" && current.dependentOn === "user-decision" ? current.decisionQuestionId : undefined;
+    }
+    if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/u.test(supplied)) {
+        throw new Error("decisionQuestionId must be a pi-decisions question ID.");
+    }
+    return supplied;
+}
 function formatTodo(todo) {
     const owner = taskOwner(todo.taskInfo);
     const dependency = dependentOnLabel(todo.dependentOn);
-    return `${todo.taskId} [${todo.status}] [${owner === "self" || owner === "delegate" ? owner : "unassigned"}] ${todo.taskName} · ${formatCompletion(taskCompletion(todo.status, todo.completionPercent))}\nWork: ${todo.workId}\nFinal thoughts:\n${finalThoughtsFor(todo) ?? "None recorded."}\n${dependency === undefined ? "" : `Dependent on: ${dependency}\n`}Task info (hidden coordination metadata):\n${todo.taskInfo}`;
+    const blockedAge = todo.status === "blocked" ? formatBlockedAge(blockedAgeMs(todo)) : undefined;
+    const blockedSince = blockedAge === undefined ? "" : ` · ${blockedAge}`;
+    const question = todo.status === "blocked" && todo.decisionQuestionId !== undefined
+        ? `Decision question: ${todo.decisionQuestionId}\n` : "";
+    return `${todo.taskId} [${todo.status}] [${owner === "self" || owner === "delegate" ? owner : "unassigned"}] ${todo.taskName} · ${formatCompletion(taskCompletion(todo.status, todo.completionPercent))}\nWork: ${todo.workId}\nFinal thoughts:\n${finalThoughtsFor(todo) ?? "None recorded."}\n${dependency === undefined ? "" : `Dependent on: ${dependency}${blockedSince}\n`}${question}Task info (hidden coordination metadata):\n${todo.taskInfo}`;
 }
 function formatWork(doc, work, filter) {
     const todos = doc.todos
@@ -307,6 +328,7 @@ export function createTasksDurableExtension(settings = {}) {
             completionPercent: Type.Optional(CompletionSchema),
             blockedReason: Type.Optional(BlockedReasonSchema),
             dependentOn: Type.Optional(DependencySchema),
+            decisionQuestionId: Type.Optional(DecisionQuestionSchema),
         }, { additionalProperties: false }),
         replay: "unsafe",
         executionMode: "sequential",
@@ -321,11 +343,15 @@ export function createTasksDurableExtension(settings = {}) {
                 if (doc.todos.length >= maxTodos)
                     throw new Error(`Maximum of ${maxTodos} todos reached.`);
                 const status = (args.status ?? "active");
+                if (status === "closed")
+                    throw new Error("Create the task first; close it after its verified completion.");
                 checkCompletion(status, args.completionPercent ?? null);
                 const now = Date.now();
                 // Chord rejects an own undefined property as non-JSON. Normalize once and
                 // omit the field entirely when the caller supplied nothing or blank text.
                 const finalThoughts = optionalThoughts(args.finalThoughts);
+                const dependency = normalizeDependency(status, args.dependentOn, undefined);
+                const decisionQuestionId = normalizeDecisionQuestionId(status, dependency, args.decisionQuestionId, undefined);
                 const todo = {
                     taskId: `T${doc.nextTaskId}`,
                     workId: args.workId,
@@ -334,7 +360,9 @@ export function createTasksDurableExtension(settings = {}) {
                     ...(finalThoughts === undefined ? {} : { finalThoughts }),
                     status,
                     blockedReason: normalizeBlockedReason(status, args.blockedReason ?? undefined, undefined),
-                    dependentOn: normalizeDependency(status, args.dependentOn, undefined),
+                    dependentOn: dependency,
+                    ...(status === "blocked" ? { blockedAt: now } : {}),
+                    ...(decisionQuestionId === undefined ? {} : { decisionQuestionId }),
                     completionPercent: status === "completed" ? 100 : (args.completionPercent ?? null),
                     createdAt: now,
                     updatedAt: now,
@@ -389,6 +417,7 @@ export function createTasksDurableExtension(settings = {}) {
             completionPercent: Type.Optional(CompletionSchema),
             blockedReason: Type.Optional(BlockedReasonSchema),
             dependentOn: Type.Optional(DependencySchema),
+            decisionQuestionId: Type.Optional(DecisionQuestionSchema),
         }, { additionalProperties: false }),
         replay: "unsafe",
         executionMode: "sequential",
@@ -402,7 +431,14 @@ export function createTasksDurableExtension(settings = {}) {
                     throw new Error(`Todo ${args.taskId} not found in this conversation.`);
                 const oldStatus = todo.status;
                 const oldDependency = todo.dependentOn;
+                const oldQuestion = todo.decisionQuestionId;
                 const status = (args.status ?? oldStatus);
+                if (status === "closed" && oldStatus !== "completed")
+                    throw new Error("Close a task after its verified completion.");
+                if (oldStatus === "closed" && status !== "closed")
+                    throw new Error("Reopen a closed task through an explicit human decision.");
+                if (oldStatus === "closed")
+                    throw new Error("Reopen this closed task through an explicit human decision before editing it.");
                 checkCompletion(status, args.completionPercent);
                 // Validate the reason transition before mutating anything: entering blocked
                 // without a reason is rejected, and leaving blocked always clears the reason.
@@ -413,6 +449,8 @@ export function createTasksDurableExtension(settings = {}) {
                 const dependency = (args.dependentOn !== undefined || transitioned)
                     ? normalizeDependency(status, args.dependentOn, transitioned ? undefined : todo)
                     : todo.dependentOn;
+                const decisionQuestionId = normalizeDecisionQuestionId(status, dependency, args.decisionQuestionId, todo);
+                const blockedClassChanged = status === "blocked" && (oldStatus !== "blocked" || oldDependency !== dependency);
                 let changed = false;
                 if (args.taskName !== undefined) {
                     const name = requiredName(args.taskName);
@@ -453,6 +491,23 @@ export function createTasksDurableExtension(settings = {}) {
                 }
                 if (dependency !== todo.dependentOn) {
                     todo.dependentOn = dependency;
+                    changed = true;
+                }
+                if (decisionQuestionId !== oldQuestion) {
+                    if (decisionQuestionId === undefined)
+                        delete todo.decisionQuestionId;
+                    else
+                        todo.decisionQuestionId = decisionQuestionId;
+                    changed = true;
+                }
+                if (status === "blocked") {
+                    if (blockedClassChanged) {
+                        todo.blockedAt = Date.now();
+                        changed = true;
+                    }
+                }
+                else if (todo.blockedAt !== undefined) {
+                    delete todo.blockedAt;
                     changed = true;
                 }
                 if (args.completionPercent !== undefined && args.completionPercent !== todo.completionPercent) {

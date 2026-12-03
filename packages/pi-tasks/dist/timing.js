@@ -4,7 +4,13 @@ export function registerTaskTiming(pi, state) {
     let running = false;
     let prompts = 0;
     let detachAbort;
-    const sync = () => state.setAgentRunning(running && prompts === 0 && areTrackingToolsActive(pi));
+    const sync = () => {
+        state.setAgentRunning(running && prompts === 0 && areTrackingToolsActive(pi));
+        // Work begins when the agent actually executes. With exactly one eligible
+        // confirmed task, timing starts without a separate working=true call;
+        // explicit choices and pauses still win inside the state.
+        state.autoSelectWorking();
+    };
     const pause = () => {
         running = false;
         detachAbort?.();

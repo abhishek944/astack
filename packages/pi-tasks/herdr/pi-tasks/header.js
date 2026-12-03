@@ -10,9 +10,20 @@ import { panes, props, run, setShared, shared, theme } from "herdr";
 const STATUSES = [
   { value: "all", label: "All statuses" },
   { value: "active", label: "Active" },
-  { value: "blocked", label: "Blocked" },
+  { value: "blocked", label: "Blocked (all)" },
+  { value: "blocked-user", label: "Blocked on you" },
+  { value: "blocked-agent", label: "Waiting on agents" },
   { value: "completed", label: "Completed" },
   { value: "cancelled", label: "Cancelled" },
+];
+
+const DECISION_STATUSES = [
+  { value: "all", label: "All" },
+  { value: "pending", label: "Pending" },
+  { value: "expired", label: "Expired" },
+  { value: "answered", label: "Answered" },
+  { value: "failed", label: "Failed" },
+  { value: "invalid", label: "Invalid" },
 ];
 
 export default class TasksHeader extends BaseHeader {
@@ -69,95 +80,99 @@ export default class TasksHeader extends BaseHeader {
 
   // The content copy cannot name its own pane, so this pane's header publishes the selected status
   // under a pane-scoped key; the Tasks view reads the same key through the pane id it is given.
-  statusKey(id) {
-    return "pi-tasks-status:" + id;
+  statusKey(id, kind) {
+    return "pi-" + kind + "-status:" + id;
   }
 
-  statusValue(id) {
-    const value = shared(this.statusKey(id));
-    return STATUSES.some((item) => item.value === value) ? value : "all";
+  statusValue(id, kind, statuses) {
+    const value = shared(this.statusKey(id, kind));
+    return statuses.some((item) => item.value === value) ? value : kind === "decisions" ? "pending" : "all";
   }
 
   // Open state is shared with this pane's view, which closes the menu when the pointer goes down
   // anywhere in the task list: Herdr's Select owns Escape and its own dismissal, but a click
   // outside this mod never reaches it.
-  statusOpenKey(id) {
-    return "pi-tasks-status-open:" + id;
+  statusOpenKey(id, kind) {
+    return "pi-" + kind + "-status-open:" + id;
   }
 
-  statusOpen(id) {
-    return shared(this.statusOpenKey(id)) === true;
+  statusOpen(id, kind) {
+    return shared(this.statusOpenKey(id, kind)) === true;
   }
 
-  setStatusOpen(id, open) {
-    setShared(this.statusOpenKey(id), open);
+  setStatusOpen(id, kind, open) {
+    setShared(this.statusOpenKey(id, kind), open);
   }
 
-  statusControl(id, t) {
-    const value = this.statusValue(id);
-    const current = STATUSES.find((item) => item.value === value) ?? STATUSES[0];
-    const open = this.statusOpen(id);
+  statusControl(id, t, counts, kind, statuses) {
+    const noun = kind === "tasks" ? "Task" : "Decision";
+    const label = (entry) => counts ? `${entry.label} (${counts[entry.value]})` : entry.label;
+    const value = this.statusValue(id, kind, statuses);
+    const current = statuses.find((item) => item.value === value) ?? statuses[0];
+    const open = this.statusOpen(id, kind);
     const choose = (entry, cx) => {
-      setShared(this.statusKey(id), entry.value);
-      this.setStatusOpen(id, false);
-      this.statusIndex = Math.max(0, STATUSES.findIndex((item) => item.value === entry.value));
+      setShared(this.statusKey(id, kind), entry.value);
+      this.setStatusOpen(id, kind, false);
+      this.statusIndex = Math.max(0, statuses.findIndex((item) => item.value === entry.value));
       this.statusTrigger.focus();
       cx.notify();
     };
     const close = (cx) => {
-      this.setStatusOpen(id, false);
+      this.setStatusOpen(id, kind, false);
       this.statusTrigger.focus();
       cx.notify();
     };
     const trigger = h_flex().id("tasks-status-trigger-" + id).h(26).w(120).flex_none().min_w(0).px(8).gap(4).items_center()
       .bg(t.background).rounded(6).border(1).border_color(t.input)
       .track_focus(this.statusTrigger).tab_index(0).cursor_pointer()
-      .accessibility_label("Task status: " + current.label).tooltip("Show only tasks with one status")
+      .accessibility_label(noun + " status: " + label(current)).tooltip("Show only " + kind + " with one status")
       .focus((style) => style.border_color(t.accent))
       .on_mouse_down("left", (_event, cx) => cx.stop_propagation())
       .on_click((_event, cx) => {
         cx.stop_propagation();
-        const next = !this.statusOpen(id);
-        this.setStatusOpen(id, next);
-        if (next) this.statusIndex = Math.max(0, STATUSES.findIndex((item) => item.value === value));
+        const next = !open;
+        this.setStatusOpen(id, kind, next);
+        if (next) this.statusIndex = Math.max(0, statuses.findIndex((item) => item.value === value));
         (next ? this.statusContent : this.statusTrigger).focus();
         cx.notify();
       })
-      .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.foreground).child(current.label))
+      .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.foreground).child(label(current)))
       .child(div().flex_none().text_size(11).text_color(t.muted).child("⌄"));
     // Anchoring to the trigger and growing down-right is the one placement this 32px pane header
     // supports: an anchor above the trigger would land outside the window.
     const menu = v_flex().id("tasks-status-menu-" + id).w(190).min_w(0).p(5).gap(1).rounded(6)
       .border(1).border_color(t.input).bg(t.popover).text_color(t.foreground)
-      .track_focus(this.statusContent).role("list_box").accessibility_label("Task status")
+      .track_focus(this.statusContent).role("list_box").accessibility_label(noun + " status")
+      // GPUI observes presses outside the painted menu across the window, including other mods.
+      .on_mouse_down_out((_event, cx) => { this.setStatusOpen(id, kind, false); cx.notify(); })
       .on_key_down((event, cx) => {
         if (event.key === "up" || event.key === "down") {
           const step = event.key === "down" ? 1 : -1;
-          this.statusIndex = (this.statusIndex + step + STATUSES.length) % STATUSES.length;
+          this.statusIndex = (this.statusIndex + step + statuses.length) % statuses.length;
           cx.stop_propagation(); cx.notify();
         } else if (event.key === "enter" || event.key === "return") {
-          choose(STATUSES[this.statusIndex], cx); cx.stop_propagation();
+          choose(statuses[this.statusIndex], cx); cx.stop_propagation();
         } else if (event.key === "escape") {
           close(cx); cx.stop_propagation();
         }
       })
-      .children(STATUSES.map((entry, index) => h_flex().id("tasks-status-option-" + id + entry.value).h(30).flex_none().min_w(0).px(6).gap(6).items_center()
-        .rounded(4).role("list_box_option").accessibility_label(entry.label).selected(entry.value === value)
+      .children(statuses.map((entry, index) => h_flex().id("tasks-status-option-" + id + entry.value).h(30).flex_none().min_w(0).px(6).gap(6).items_center()
+        .rounded(4).role("list_box_option").accessibility_label(label(entry)).selected(entry.value === value)
         .when(index === this.statusIndex, (row) => row.aria_active_descendant())
         .bg(index === this.statusIndex ? t.selected : t.popover).hover((style) => style.bg(t.hover))
         .cursor_pointer()
         .on_mouse_down("left", (_event, cx) => cx.stop_propagation())
         .on_click((_event, cx) => { cx.stop_propagation(); choose(entry, cx); })
         .child(div().w(12).flex_none().text_size(12).text_color(t.foreground).child(entry.value === value ? "✓" : ""))
-        .child(div().flex_1().min_w(0).truncate().text_size(12).child(entry.label))));
-    const select = Select.new("tasks-status-" + id).accessibility_label("Task status").open(open)
+        .child(div().flex_1().min_w(0).truncate().text_size(12).child(label(entry)))));
+    const select = Select.new("tasks-status-" + id).accessibility_label(noun + " status").open(open)
       .track_focus(this.statusTrigger).content_focus_handle(this.statusContent)
       .on_open_change((next, cx) => {
-        this.setStatusOpen(id, next);
-        if (next) this.statusIndex = Math.max(0, STATUSES.findIndex((item) => item.value === value));
+        this.setStatusOpen(id, kind, next);
+        if (next) this.statusIndex = Math.max(0, statuses.findIndex((item) => item.value === value));
         cx.notify();
       })
-      .on_confirm((_event, cx) => choose(STATUSES[this.statusIndex], cx))
+      .on_confirm((_event, cx) => choose(statuses[this.statusIndex], cx))
       .on_dismiss((_event, cx) => close(cx))
       .child(Popup.new("tasks-status-popup-" + id, trigger).anchor("bottom_right")
         .when(open, (el) => el.content(menu)));
@@ -168,25 +183,30 @@ export default class TasksHeader extends BaseHeader {
     const id = props()?.pane;
     const pane = panes().find((item) => item.pane === id);
     if (pane?.mod === "pi-loop-monitor" && pane.terminal === null) return this.activityHeader(id);
-    if (pane?.mod !== "pi-tasks" || pane.terminal !== null) return super.render(cx);
+    if ((pane?.mod !== "pi-tasks" && pane?.mod !== "pi-decisions") || pane.terminal !== null) return super.render(cx);
+    const kind = pane.mod === "pi-tasks" ? "tasks" : "decisions";
+    const title = kind === "tasks" ? "Tasks" : "Decisions";
     const t = theme();
+    const counts = shared("pi-" + kind + "-counts:" + id);
+    const statuses = kind === "tasks" ? STATUSES : DECISION_STATUSES;
+    const validCounts = counts && statuses.every(({ value }) => Number.isSafeInteger(counts[value]) && counts[value] >= 0) ? counts : null;
     return h_flex().id("tasks-header-" + id).size_full().px(10).items_center().gap(8)
       .bg(t.background).border_b(1).border_color(t.border).text_size(12)
       .on_click(() => {
-        if (this.statusOpen(id)) this.setStatusOpen(id, false);
+        if (this.statusOpen(id, kind)) this.setStatusOpen(id, kind, false);
         run("pane.focus", { pane: id });
       })
-      .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child("Tasks"))
-      .child(this.statusControl(id, t))
+      .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(validCounts ? `${title} (${validCounts.all})` : title))
+      .child(this.statusControl(id, t, validCounts, kind, statuses))
       .child(Button.new("tasks-close-" + id).size(32).flex_none().rounded(4).cursor_pointer()
         .text_size(22).text_color(t.muted).hover((style) => style.bg(t.hover).text_color(t.foreground))
         .focus((style) => style.bg(t.selected).text_color(t.accent))
-        .accessibility_label("Close Tasks view").tooltip("Close Tasks only; Pi, agents and tracking continue").tab_stop(true)
+        .accessibility_label("Close " + title + " view").tooltip(kind === "tasks" ? "Close Tasks only; Pi, agents and tracking continue" : "Close Decisions only; Pi and agents continue").tab_stop(true)
         .on_mouse_down("left", (_event, cx) => cx.stop_propagation())
         .on_click((_event, cx) => {
           cx.stop_propagation();
           const target = panes().find((item) => item.pane === id);
-          if (target?.mod === "pi-tasks" && target.terminal === null) run("pane.close", { pane: id });
+          if (target?.mod === "pi-" + kind && target.terminal === null) run("pane.close", { pane: id });
         }).child("×"));
   }
 }

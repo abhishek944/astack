@@ -1,5 +1,5 @@
 export function taskCompletion(todo) {
-    if (todo.status === "completed")
+    if (todo.status === "completed" || todo.status === "closed")
         return 100;
     const value = todo.completionPercent;
     return typeof value === "number" && Number.isInteger(value) && value >= 0 && value < 100 ? value : null;
