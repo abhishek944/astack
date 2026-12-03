@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { GdchClient, GoogleAuth, JWT } from 'google-auth-library';
 import { EmbeddingsError } from './errors.js';
 import { headerValueIsSafe, requestJson } from './provider-http.js';
@@ -30,23 +31,46 @@ export const vertexEmbeddingSpace = (config: VertexSettings): EmbeddingSpace => 
   normalization: EMBEDDING_NORMALIZATION_VERSION,
 });
 
-/** Inspect only ADC type metadata, including an impersonation source; never expose credentials. */
-const isKeylessCredentialMetadata = (metadata: unknown): boolean => {
+/**
+ * Read an explicitly configured credential file as data. The bytes are parsed, never evaluated or
+ * echoed, and a read/parse failure becomes the same fail-closed error as any other bad setting.
+ */
+const readCredentialFile = (file: string): Record<string, unknown> => {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    // Read and parse errors can quote the path or file contents; never propagate them.
+    throw new EmbeddingsError('configuration-invalid');
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed))
+    throw new EmbeddingsError('configuration-invalid');
+  return parsed as Record<string, unknown>;
+};
+
+/**
+ * Inspect only credential type metadata, including an impersonation source; never expose credentials.
+ * A private-key service account is accepted only when settings name its credential file explicitly.
+ */
+const isAcceptedCredentialMetadata = (metadata: unknown, allowServiceAccount: boolean): boolean => {
   if (typeof metadata !== 'object' || metadata === null || !('type' in metadata)) return false;
   switch (metadata.type) {
     case 'authorized_user':
     case 'external_account':
     case 'external_account_authorized_user':
       return true;
+    case 'service_account':
+      return allowServiceAccount;
     case 'impersonated_service_account':
-      return 'source_credentials' in metadata && isKeylessCredentialMetadata(metadata.source_credentials);
+      return 'source_credentials' in metadata &&
+        isAcceptedCredentialMetadata(metadata.source_credentials, allowServiceAccount);
     default:
       // The SDK treats missing/unknown types as JWT credentials too; a denylist misses nested keys.
       return false;
   }
 };
 
-/** Native Vertex transport: fixed Google hosts, explicit resource, keyless ADC, no gcloud or API keys. */
+/** Native Vertex transport: fixed Google hosts, explicit resource, ADC or an explicit credential file. */
 export class VertexProvider implements EmbeddingsProvider {
   readonly route = 'vertex' as const;
   readonly model = GEMINI_EMBEDDING_MODELS[0];
@@ -55,6 +79,8 @@ export class VertexProvider implements EmbeddingsProvider {
   readonly maxRequestTokens = Number.POSITIVE_INFINITY;
   readonly #config: VertexSettings;
   readonly #auth: GoogleAuth;
+  /** True when settings name the credential file, so a private-key service account is intended. */
+  readonly #explicitCredentialFile: boolean;
   readonly #url: URL;
   readonly #countUrl: URL;
 
@@ -68,9 +94,16 @@ export class VertexProvider implements EmbeddingsProvider {
     this.#url = new URL(`${resource}:embedContent`, origin);
     this.#countUrl = new URL(`${resource}:countTokens`, origin);
     // An explicit project also prevents ADC discovery from invoking gcloud to infer one.
+    // A configured file is read here, validated, and handed to the SDK as in-memory credentials;
+    // the deprecated keyFilename option is deliberately not used.
+    this.#explicitCredentialFile = config.credentialsFile !== undefined;
+    const credentials = config.credentialsFile === undefined
+      ? undefined
+      : readCredentialFile(config.credentialsFile);
     this.#auth = new GoogleAuth({
       projectId: config.project,
       scopes: ['https://www.googleapis.com/auth/cloud-platform'],
+      ...(credentials === undefined ? {} : { credentials }),
     });
   }
 
@@ -86,8 +119,9 @@ export class VertexProvider implements EmbeddingsProvider {
       // any in-flight SDK refresh may finish, but cannot proceed to a model request after cancellation.
       const headers = await Promise.race([(async () => {
         const client = await this.#auth.getClient();
-        if (client instanceof JWT || client instanceof GdchClient ||
-            (this.#auth.jsonContent !== null && !isKeylessCredentialMetadata(this.#auth.jsonContent)))
+        if ((!this.#explicitCredentialFile && client instanceof JWT) || client instanceof GdchClient ||
+            (this.#auth.jsonContent !== null &&
+              !isAcceptedCredentialMetadata(this.#auth.jsonContent, this.#explicitCredentialFile)))
           throw new EmbeddingsError('configuration-invalid');
         signal.throwIfAborted();
         return client.getRequestHeaders(url);

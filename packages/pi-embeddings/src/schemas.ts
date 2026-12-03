@@ -631,6 +631,11 @@ export const embeddingSettingsSchema = Type.Object(
                 location: vertexLocationSchema,
                 dimensions: geminiDimensionsSchema,
                 taskFormat: geminiTaskFormatSchema,
+                credentialsFile: Type.Optional(
+                  // A filesystem path to a service-account or authorized-user JSON key. The file is
+                  // read as data and its type is checked; inline credential JSON is not accepted.
+                  Type.String({ minLength: 1, pattern: '^[^\u0000\r\n]+$' })
+                ),
               },
               { additionalProperties: false }
             )
