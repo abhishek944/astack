@@ -7,7 +7,7 @@ import sharp from "sharp";
 import {
   ClassifierError,
   isRecord,
-  type ClassifyParams,
+  type DecisionInput,
   type ExtractParams,
   type PreparedImage,
   type PreparedLocalImage,
@@ -31,7 +31,7 @@ export interface MemoryImage {
 }
 
 export async function prepareInput(
-  params: ClassifyParams,
+  params: DecisionInput,
   route: ResolvedModel,
   cwd: string,
   signal?: AbortSignal,
@@ -54,7 +54,9 @@ export async function prepareInput(
   if (params.mode === "web_grounding" && route.api !== "perplexity-decisions")
     throw new ClassifierError("capability", "Web grounding is supported only by Perplexity Decisions routes.");
   if (route.api === "cloudflare-clairic")
-    throw new ClassifierError("capability", "Clairic extraction uses classify_extract with fields, not classify questions.");
+    throw new ClassifierError("capability", "Clairic reads fields through classify_extract; it has no typed-question surface.");
+  if (route.api === "openrouter-extractions" || route.api === "litellm-extraction")
+    throw new ClassifierError("capability", "The selected extraction route reads fields only. Typed extraction questions need a decision route such as liquid-api, typesafe-api, perplexity-decisions or inception-api.");
   if (params.imageDetail !== undefined && !["openai-decisions", "openrouter-decisions"].includes(route.api))
     throw new ClassifierError("capability", "imageDetail is supported only by OpenAI-compatible and OpenRouter Decisions routes.");
   if (params.promptCache !== undefined && route.api !== "openai-decisions")
@@ -392,7 +394,7 @@ async function loadMediaFile(
 }
 
 async function prepareMedia(
-  sources: NonNullable<ClassifyParams["media"]>,
+  sources: NonNullable<DecisionInput["media"]>,
   route: ResolvedModel,
   cwd: string,
   signal?: AbortSignal,
@@ -421,6 +423,29 @@ async function prepareMedia(
 }
 
 export type PreparedExtractionImage = PreparedLocalImage & { rotation?: 0 | 90 | 180 | 270 };
+
+type FieldExtractionImage = string | { path: string; rotation?: 0 | 90 | 180 | 270 };
+
+/** Field extraction keeps its local-path/rotation image contract; question mode uses shared images. */
+function fieldExtractionImages(value: ExtractParams["images"]): FieldExtractionImage[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new ClassifierError("input", "images must be an array.");
+  return value.map((image): FieldExtractionImage => {
+    if (typeof image === "string") {
+      if (!image.trim() || image.length > 4096)
+        throw new ClassifierError("input", "Image paths must be non-empty, at most 4096 characters.");
+      return image;
+    }
+    const spec: unknown = image;
+    if (!isRecord(spec) || Object.keys(spec).some((key) => key !== "path" && key !== "rotation") ||
+        typeof spec.path !== "string" || !spec.path.trim() || spec.path.length > 4096 ||
+        (spec.rotation !== undefined && ![0, 90, 180, 270].includes(spec.rotation as number)))
+      throw new ClassifierError("input", "Field extraction images must be local path strings or {path, rotation} objects. Named and hosted images are accepted only by extraction questions.");
+    return spec.rotation === undefined
+      ? { path: spec.path }
+      : { path: spec.path, rotation: spec.rotation as 0 | 90 | 180 | 270 };
+  });
+}
 
 export type PreparedExtractionInput = {
   state: string | Record<string, unknown> | unknown[];
@@ -572,12 +597,18 @@ export async function prepareExtractionInput(
   cwd: string,
   signal?: AbortSignal,
 ): Promise<PreparedExtractionInput> {
+  if (params.questions !== undefined)
+    throw new ClassifierError("input", "Extraction questions use the typed-question path, not fields.");
+  if (params.media !== undefined || params.mode !== undefined)
+    throw new ClassifierError("capability", "Field extraction does not accept media or web grounding. Use extraction questions on a decision route instead.");
   if (!["cloudflare-clairic", "openrouter-extractions", "litellm-extraction"].includes(route.api))
-    throw new ClassifierError("capability", "Extraction requires a clairic-api, openrouter-extractions-api or litellm-extraction-api route.");
+    throw new ClassifierError("capability", "Field extraction requires a clairic-api, openrouter-extractions-api or litellm-extraction-api route. Use questions for typed extraction on a decision route.");
   if (params.state !== undefined &&
       !(typeof params.state === "string" || Array.isArray(params.state) || isRecord(params.state)))
     throw new ClassifierError("input", "state must be text, a JSON object or an array.");
   const extractionCaps = route.api === "openrouter-extractions" ? openRouterExtractionCapabilities(route.model) : undefined;
+  if (params.fields === undefined)
+    throw new ClassifierError("input", "Field extraction requires a non-empty fields map.");
   const fields = validateExtractionFields(
     params.fields,
     extractionCaps ? new Set(extractionCaps.fieldTypes) : EXTRACTION_TYPES,
@@ -596,14 +627,10 @@ export async function prepareExtractionInput(
         Object.values(params.options).some((value) => typeof value !== "boolean"))
       throw new ClassifierError("input", "options may only set includeQuantiles and returnStateText to booleans.");
   }
-  if (params.images !== undefined && (!Array.isArray(params.images) || params.images.some((image) =>
-    typeof image === "string"
-      ? !image.trim() || image.length > 4096
-      : !isRecord(image) || Object.keys(image).some((key) => key !== "path" && key !== "rotation") ||
-        typeof image.path !== "string" || !image.path.trim() || image.path.length > 4096 ||
-        (image.rotation !== undefined && ![0, 90, 180, 270].includes(image.rotation as number)))))
-    throw new ClassifierError("input", "images must be local path strings or {path, rotation} objects with rotation 0, 90, 180 or 270.");
-  if (route.api !== "cloudflare-clairic" && (params.images ?? []).some((image) => typeof image !== "string" && image.rotation !== undefined))
+  if (params.images !== undefined && !Array.isArray(params.images))
+    throw new ClassifierError("input", "images must be an array.");
+  const fieldImages = fieldExtractionImages(params.images);
+  if (route.api !== "cloudflare-clairic" && fieldImages.some((image) => typeof image !== "string" && image.rotation !== undefined))
     throw new ClassifierError("capability", "Image rotation is documented only for direct Cloudflare Clairic.");
   if (params.documents !== undefined && (!Array.isArray(params.documents) || params.documents.some((document) => typeof document !== "string" || !document.trim() || document.length > 4096)))
     throw new ClassifierError("input", "documents must be local PDF path strings inside cwd.");
@@ -617,7 +644,7 @@ export async function prepareExtractionInput(
   const isScaleDown = route.api === "openrouter-extractions" && route.model === "scaledown/extract";
   if (isScaleDown && (params.images?.length ?? 0) + (params.documents?.length ?? 0) > 0 && params.state !== undefined && params.state !== "")
     throw new ClassifierError("input", "ScaleDown Extract reads either text state or one asset, not both. Omit state when sending a PDF or image.");
-  const images = await Promise.all((params.images ?? []).map(async (image) => {
+  const images = await Promise.all(fieldImages.map(async (image) => {
     const spec = typeof image === "string" ? { path: image } : image;
     const loaded = await loadLocalImage(spec.path, cwd, signal, 4 * 1024 * 1024);
     return spec.rotation === undefined ? loaded : { ...loaded, rotation: spec.rotation as 0 | 90 | 180 | 270 };

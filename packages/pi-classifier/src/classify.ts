@@ -12,6 +12,8 @@ import {
   type ClassifierRoute,
   type ClassifierSettings,
   type ClassifyParams,
+  type DecisionInput,
+  type PreparedInput,
   type ResolvedModel,
 } from "./types.js";
 import { validateParams } from "./validation.js";
@@ -39,21 +41,18 @@ function routePair(route: ResolvedModel): ClassifierRoute {
   return { provider: route.route, model: route.model };
 }
 
-async function classifyOnce(
-  input: ClassifyParams,
+async function decideWithRoute(
+  prepared: PreparedInput,
   route: ResolvedModel,
+  apiKey: string,
   options: ClassifyOptions,
 ): Promise<ClassifierResult> {
-  checkCancelled(options.signal);
-  const prepared = await prepareInput(input, route, options.cwd, options.signal, options.memoryImages);
-  checkCancelled(options.signal);
-  const key = resolveApiKey(route, options.credentialSource ?? "pi-store");
   const result = await executeChoices(
     prepared,
     route,
     choicePolicy(options.settings),
     (questions) =>
-      classifyWithProvider(route, { ...prepared, questions }, key, options.signal),
+      classifyWithProvider(route, { ...prepared, questions }, apiKey, options.signal),
     options.signal,
   );
   if (Buffer.byteLength(JSON.stringify(result, null, 2)) > 40 * 1024)
@@ -64,6 +63,18 @@ async function classifyOnce(
   return result;
 }
 
+async function classifyOnce(
+  input: ClassifyParams,
+  route: ResolvedModel,
+  options: ClassifyOptions,
+): Promise<ClassifierResult> {
+  checkCancelled(options.signal);
+  const prepared = await prepareInput(input, route, options.cwd, options.signal, options.memoryImages);
+  checkCancelled(options.signal);
+  const key = resolveApiKey(route, options.credentialSource ?? "pi-store");
+  return decideWithRoute(prepared, route, key, options);
+}
+
 function permitsFallback(error: unknown): boolean {
   return (
     error instanceof ClassifierError &&
@@ -72,13 +83,15 @@ function permitsFallback(error: unknown): boolean {
   );
 }
 
-/** Default plus explicitly configured, selective fallback. Never retries a route. */
-export async function classify(
-  params: unknown,
+/**
+ * Shared default-then-configured-fallback orchestration for typed-question requests. Classification
+ * and typed extraction both use it so a moved question keeps the same route behavior.
+ */
+export async function runDecisionRequest(
+  input: DecisionInput,
   options: ClassifyOptions,
-): Promise<ClassifierResult> {
-  choicePolicy(options.settings);
-  const input = validateParams(params);
+  execute: (prepared: PreparedInput, route: ResolvedModel, apiKey: string) => Promise<ClassifierResult>,
+): Promise<{ result: ClassifierResult; route: ResolvedModel }> {
   const candidates = [
     configuredDefault(options.settings),
     ...configuredRoutes(options.settings, "fallback"),
@@ -94,9 +107,12 @@ export async function classify(
     seen.add(key);
     attemptedRoutes.push(routePair(route));
     try {
-      const result = await classifyOnce(input, route, options);
+      const prepared = await prepareInput(input, route, options.cwd, options.signal, options.memoryImages);
+      checkCancelled(options.signal);
+      const apiKey = resolveApiKey(route, options.credentialSource ?? "pi-store");
+      const result = await execute(prepared, route, apiKey);
       if (attemptedRoutes.length > 1) result.attemptedRoutes = attemptedRoutes;
-      return result;
+      return { result, route };
     } catch (error) {
       checkCancelled(options.signal);
       if (!permitsFallback(error)) throw error;
@@ -104,6 +120,19 @@ export async function classify(
     }
   }
   throw lastError;
+}
+
+/** Default plus explicitly configured, selective fallback. Never retries a route. */
+export async function classify(
+  params: unknown,
+  options: ClassifyOptions,
+): Promise<ClassifierResult> {
+  choicePolicy(options.settings);
+  const input = validateParams(params);
+  const { result } = await runDecisionRequest(input, options, (prepared, route, apiKey) =>
+    decideWithRoute(prepared, route, apiKey, options),
+  );
+  return result;
 }
 
 /** Explicit comparisons only: configured entries, no default substitution or fallback. */

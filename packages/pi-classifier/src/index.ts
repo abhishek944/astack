@@ -13,6 +13,9 @@ export { loadClassifierSettings, resolveModel, listModels } from "./config.js";
 export type {
   Answer,
   Question,
+  ClassificationQuestion,
+  ExtractionQuestion,
+  DecisionInput,
   QuestionContent,
   ImageInput,
   ImageReference,

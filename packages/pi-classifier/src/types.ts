@@ -30,7 +30,8 @@ export type MediaInput = { type: "audio" | "video"; path: string };
 export type CharSpan = [number, number];
 export type BoxEdges = { top: number; bottom: number; left: number; right: number };
 
-export type Question =
+/** Classification decisions: the only question types the `classify` tool accepts. */
+export type ClassificationQuestion =
   | {
       type: "bool";
       instructions: QuestionContent;
@@ -38,6 +39,10 @@ export type Question =
     }
   | { type: "choice"; instructions: QuestionContent; criteria: Record<string, QuestionContent>; booleanValues?: boolean }
   | { type: "score"; instructions: QuestionContent; criteria: QuestionContent[]; descriptions?: string[] }
+  | { type: "multi_choice"; instructions: QuestionContent; criteria: Record<string, QuestionContent> };
+
+/** Extraction reads: accepted by `classify_extract` question mode, never by `classify`. */
+export type ExtractionQuestion =
   | { type: "extract"; instructions?: QuestionContent; criteria: Record<string, QuestionContent>; source?: string; threshold?: number; snapToWords?: boolean; debug?: boolean }
   | { type: "box"; instructions: QuestionContent }
   | { type: "locate"; instructions: QuestionContent }
@@ -46,8 +51,10 @@ export type Question =
   | { type: "date"; instructions: QuestionContent }
   | { type: "spans"; instructions: QuestionContent; max?: number }
   | { type: "boxes"; instructions: QuestionContent; max?: number }
-  | { type: "estimate"; instructions: QuestionContent; range: CharSpan; step?: number; unit?: string }
-  | { type: "multi_choice"; instructions: QuestionContent; criteria: Record<string, QuestionContent> };
+  | { type: "estimate"; instructions: QuestionContent; range: CharSpan; step?: number; unit?: string };
+
+/** Provider adapters accept both families; the two tools enforce the boundary. */
+export type Question = ClassificationQuestion | ExtractionQuestion;
 
 export type TextSpan = {
   start: number;
@@ -148,7 +155,8 @@ export type Answer =
   | { type: "no_match" }
   | { type: "ambiguous" };
 
-export interface ClassifyParams {
+/** Shared typed-question request; classification and typed extraction both prepare it identically. */
+export interface DecisionInput {
   state: string | Record<string, unknown> | unknown[];
   questions: Record<string, Question>;
   /** Legacy paths are shared in order. Named images require explicit {$image:id} references. */
@@ -168,6 +176,11 @@ export interface ClassifyParams {
     ttl?: "30m";
     breakpoints?: boolean;
   };
+}
+
+/** The `classify` tool: classification decisions only. */
+export interface ClassifyParams extends Omit<DecisionInput, "questions"> {
+  questions: Record<string, ClassificationQuestion>;
 }
 
 export type ClassificationTreeNode = {
@@ -454,13 +467,28 @@ export type ExtractionField = {
   interval?: "step" | "minute" | "hour" | "day" | "week" | "month" | "quarter" | "year";
 };
 
+/** The `classify_extract` tool: field specs or typed extraction questions, never both. */
 export type ExtractParams = {
   state?: ClassifyParams["state"];
-  fields: Record<string, ExtractionField>;
-  images?: (string | { path: string; rotation?: 0 | 90 | 180 | 270 })[];
+  /** Clairic-shaped field extraction on clairic-api, openrouter-extractions-api or litellm-extraction-api. */
+  fields?: Record<string, ExtractionField>;
+  /** Typed extraction questions on decision routes, including direct liquid-api. */
+  questions?: Record<string, ExtractionQuestion>;
+  images?: (
+    | string
+    | { id: string; path: string }
+    | { id: string; url: string }
+    | { path: string; rotation?: 0 | 90 | 180 | 270 }
+  )[];
+  /** Audio/video inputs for extraction question routes that document them. */
+  media?: MediaInput[];
+  /** PDF documents; field mode only. */
   documents?: string[];
+  /** Field mode only. */
   referenceDate?: string;
   options?: { includeQuantiles?: boolean; returnStateText?: boolean };
+  /** Extraction question mode: explicit Perplexity web grounding for locate reads. */
+  mode?: "web_grounding";
 };
 
 export type JsonLike =
@@ -481,10 +509,16 @@ export type ExtractResult = {
   provider: string;
   model: string;
   answers: Record<string, ExtractionAnswer>;
+  /** True only for generated field output; typed extraction questions never generate text. */
   truncated: boolean;
   usage?: NonNullable<ClassifierResult["usage"]>;
   cost: ClassifierCost;
   providerCost?: ProviderCost;
   requestId?: string;
   stateText?: string;
+  /** Request-wide citations from grounded extraction question routes. */
+  citations?: DecisionCitation[];
+  /** Web evidence for locate answers; each span's searchResult indexes searchResults. */
+  webGrounding?: NonNullable<ClassifierResult["webGrounding"]>;
+  attemptedRoutes?: ClassifierRoute[];
 };

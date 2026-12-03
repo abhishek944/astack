@@ -1,6 +1,6 @@
 # pi-classifier
 
-A Pi extension for typed, probabilistic decisions across Microsoft Foundry Decision-1.1, OpenAI Decisions, Perplexity Decisions, Sarvam Prism, TypeSafe Jev, Liquid d1.2, Cloudflare Clef/Clef Flash/Clef-omni, Google Gemini Decision 1, OpenCode Go decisions, SubQ Snap, Alibaba Decision Model, Fireworks Rune, LiteLLM decision gateways, Inception Mercury Decide, Parallel Decisions, OpenRouter alpha Decisions, Vercel AI Gateway, self-hosted System One runtimes, and Clairic-shaped extraction. It also exposes Perplexity text-span location and web grounding, grounded Parallel citations, and typed reads from supported models.
+A Pi extension for typed, probabilistic decisions across Microsoft Foundry Decision-1.1, OpenAI Decisions, Perplexity Decisions, Sarvam Prism, TypeSafe Jev, Liquid d1.2, Cloudflare Clef/Clef Flash/Clef-omni, Google Gemini Decision 1, OpenCode Go decisions, SubQ Snap, Alibaba Decision Model, Fireworks Rune, LiteLLM decision gateways, Inception Mercury Decide, Parallel Decisions, OpenRouter alpha Decisions, Vercel AI Gateway, self-hosted System One runtimes, and Clairic-shaped extraction. `classify` answers classification decisions (yes/no, category, multi-choice, score). `classify_extract` reads values (text, numbers, dates, passages, locations and estimates) through Clairic-shaped fields or typed extraction questions on decision routes, including direct Liquid d1.2 and d1.2-ultra. Web grounding and grounded Parallel citations stay on the classification tool.
 
 One configured default, optional selective fallback, and explicit model comparisons. No automatic retries or permission auto-approval.
 
@@ -128,16 +128,16 @@ New text model IDs on built-in routes can be selected without a package release.
 | Alibaba Decision Model | bool, choice, score | text and inline images | no bundled rate | Workspace gateway `baseUrl` required; `image`/`images` entries carry a Base64 data URL; 16 questions, 16 images, 268,288-token context.
 | Fireworks Rune | bool, choice, score | text/JSON only | no bundled rate | Public serverless `accounts/fireworks/models/rune`; 256 questions, 208 choice options, 256K context; images are rejected locally, and reasoning is not exposed.
 | LiteLLM decisions | bool, choice, score | text/JSON; images only for a verified upstream model | `x-litellm-response-cost` reported as gateway cost | `/v1/decisions` through the built-in route with 128 questions and 255 choice options; `/v1/systemone` through `api: "system-one"`; aliases are operator-defined.
-| Inception Mercury Decide | bool, choice, score, `extract` | text and inline images; no media with extract | no bundled rate | The Mercury API stops serving requests after 2026-12-28; the route and its two OpenRouter rows stay selectable until then and `/classifier list` marks them.
+| Inception Mercury Decide | bool, choice, score; `extract` through `classify_extract` | text and inline images; no media with extract | no bundled rate | The Mercury API stops serving requests after 2026-12-28; the route and its two OpenRouter rows stay selectable until then and `/classifier list` marks them.
 | Parallel Decisions | bool, choice, score | text/JSON only | no bundled rate | Web grounding is intrinsic; request-wide citations are returned as `citations`.
 | Microsoft Foundry | bool, choice, score; no box | text/JSON and PNG/JPEG assets | account pricing | Entra bearer or API key; no published numeric image/context limits.
-| Perplexity | bool, choice, score, locate | text and images | token estimate plus non-token search fees | `max_staleness` is ignored upstream and is not exposed.
+| Perplexity | bool, choice, score; `locate` through `classify_extract` | text and images | token estimate plus non-token search fees | `max_staleness` is ignored upstream and is not exposed.
 | Sarvam | bool, choice, score | text only for Prism; Clef images require Provisioned Throughput | INR pricing requires explicit USD override | Clef is not bundled as a default.
-| TypeSafe Jev | bool, choice, score, box on 1.14 | text and images | public USD rate | Images and box need experimental opt-ins; long context is `longContext: true`.
-| Liquid hosted | bool, choice, score and typed reads | text, images, audio | public USD rate | Typed reads need text or OCR text in `state`; JSON states expose RFC 6901 `path`.
+| TypeSafe Jev | bool, choice, score; `box` on 1.14 through `classify_extract` | text and images | public USD rate | Images and box need experimental opt-ins; long context is `longContext: true`.
+| Liquid hosted | bool, choice, score; typed reads through `classify_extract` | text, images, audio | public USD rate | Direct `liquid-api` reads text/number/date/spans/box/boxes/estimate through `classify_extract` questions; reads need text or OCR text in `state` and JSON states expose RFC 6901 `path`.
 | Cloudflare Clef family | bool, choice, score | text, images; Clef-omni also audio/video | public USD rate | Only Clef-omni's schema exposes `videos`.
 | Local System One runtimes | bool, choice, score | runtime/model specific | `unknown_pricing` | llama.cpp, vLLM, Strands, Laya and Nimble use explicit capability tiers; Transformers/mlx-vlm are in-process runtimes and have no HTTP endpoint in this package.
-| Extraction | Clairic fields | text, images, PDFs on direct Clairic; images on gateways | gateway cost captured when returned | Direct Cloudflare, OpenRouter alpha and LiteLLM extraction routes share validation but use separate transports.
+| Extraction | Clairic fields or typed reads | text, images, PDFs on direct Clairic; images on gateways | gateway cost captured when returned | `classify_extract` owns all reads. Fields use direct Cloudflare, OpenRouter alpha and LiteLLM extraction routes; typed questions use a decision route that supports that read: Liquid typed reads, Jev `box`, Perplexity `locate`, Inception `extract`.
 
 Unresolved by design: no live entitlement, codec, hardware-fit, OpenCode Go response, or invoice check was run; OpenRouter alpha shapes and dynamic model catalogs can change; Cloudflare's direct Workers AI REST gateway-header requirement is internally inconsistent in official docs; and Microsoft does not publish a complete answer schema or numeric image limits. These are reported as limits, not filled with guessed support.
 
@@ -175,6 +175,8 @@ classify({
   },
 });
 ```
+
+`classify` accepts only classification decisions: `bool`, `choice`, `multi_choice` and `score`. Extraction reads are rejected locally with a pointer to `classify_extract`: `text`, `number`, `date`, `spans`, `box`, `boxes`, `locate`, `estimate`, and Inception `extract`. Send the identical question object to `classify_extract` to read a value instead of deciding a category.
 
 The tool takes no provider/model parameter. Its structured result identifies the configured route and model, typed answers, reported token usage, estimated USD cost (or an explicit unavailable reason) and an available request ID. `bool.probability` is the probability of true; `choice` includes a probability per label and confidence; `score` is a probability-weighted level index (starting at zero), not necessarily an integer. Refusals are explicit typed answers. Token counts are reported when available. Each successful result includes `cost`; classifier spending is not added to Pi's session billing totals. See [Per-call costs](#per-call-costs).
 
@@ -378,20 +380,20 @@ With only `none_of_above_choice` enabled, the extension adds a collision-safe in
 
 With both flags enabled, the extension walks the choices in their JavaScript/JSON object enumeration order, sending at most `maxChoices - 1` real choices plus NONE per batch. On a 255-option model this is **254 + 1**. A question advances only if NONE's probability is **strictly greater than every real option's probability**, not merely because the provider picked NONE and not necessarily greater than 50%. A unique real winner ends that question. An exact tie for top probability returns `{ "type": "ambiguous" }`. If all batches reject, the answer is `{ "type": "no_match" }`. Typed refusals stop that question without advancing.
 
-With Perplexity web grounding, evidence from each completed batch is retained in call order under `webGrounding.searchResults`, and a grounded `locate.searchResult` index refers to that combined array rather than to a single batch. Fetched results are retained the same way.
+With Perplexity web grounding, evidence from each completed batch is retained in call order under `webGrounding.searchResults`. Fetched results are retained the same way.
 
 Batching is **sequential first-match selection**, not a global best-choice guarantee. An early acceptable result can hide a better later option, and NONE itself can be unreliable. Returned choice probabilities cover only the winning batch's real options, with `probabilityScope: "batch"` and a separate `noneOfAboveProbability`; those real probabilities plus NONE sum to approximately one. Unseen options are not assigned fabricated zeros. The internal NONE label is never returned as the selected real choice. Ordinary calls without these flags retain their previous answer shapes.
 
-Multiple choice questions progress independently in shared rounds; settled questions and bool/score/box questions are not resent. Images are prepared once per selected route and included in the required requests. Each request may be billed. Usage and estimated cost cover all completed calls in a successful result, with `providerCalls` for transparency. A multi-call result omits a single `requestId` because no one ID represents every request. If a later request fails after partial completion, the operation may have incurred charges; HTTP 401/404/429 after completed batches does not replay the operation on a fallback route.
+Multiple choice questions progress independently in shared rounds; settled questions and bool/score questions are not resent. Images are prepared once per selected route and included in the required requests. Each request may be billed. Usage and estimated cost cover all completed calls in a successful result, with `providerCalls` for transparency. A multi-call result omits a single `requestId` because no one ID represents every request. If a later request fails after partial completion, the operation may have incurred charges; HTTP 401/404/429 after completed batches does not replay the operation on a fallback route.
 
 For an endpoint without a known limit, automatic batching fails before any request until you set its verified `providers.<id>.maxChoices` or `customProviders.<id>.maxChoices`. This setting does not remove context-window, input-byte, image, output-size, timeout or cancellation protections. The 2 MiB original text/questions limit and 40 KiB returned-result limit remain in place. No automatic tree construction, retrieval, hidden model switching or cross-batch probability normalization is performed.
 
 ## Perplexity `locate` and web grounding
 
-Perplexity v1.3 adds a `locate` question that returns verbatim text spans with Unicode-character offsets. It requires a string `state`, no images, and `pplx-decider-v1.3`, `pplx-decider-flash-v1.3`, or the matching `-latest` alias. Other routes reject it locally.
+Perplexity v1.3 adds a `locate` question that returns verbatim text spans with Unicode-character offsets. `locate` is an extraction read, so it is sent through **`classify_extract`**. It requires a string `state`, no images, and `pplx-decider-v1.3`, `pplx-decider-flash-v1.3`, or the matching `-latest` alias. Other routes reject it locally.
 
 ```js
-classify({
+classify_extract({
   state: "AeroPress arrived broken; email help@brewco.example.",
   questions: {
     products: { type: "locate", instructions: "Every product name mentioned" },
@@ -399,7 +401,7 @@ classify({
 });
 ```
 
-Each answer has `{ type: "locate", spans: [{ start, end, text, score, searchResult? }] }`. `end` is exclusive. The package checks each span against the original state or, when `searchResult` is present, against that search result's snippet. No span is fabricated when nothing matches.
+Each answer has `{ type: "locate", value: [text...], spans: [{ start, end, text, score, searchResult? }] }`. `end` is exclusive. The package checks each span against the original state or, when `searchResult` is present, against that search result's snippet. No span is fabricated when nothing matches.
 
 Set `mode: "web_grounding"` only when the answer should use public web evidence. Perplexity sends one search query per question containing the question text and the start of `state`, then adds the results to the model's input. A URL-only string `state` is fetched before searching. Perplexity documents `max_staleness` as accepted but currently ignored, so this package does not expose a `maxStaleness` option and does not claim a page-age check.
 
@@ -413,27 +415,33 @@ classify({
 
 The result adds `webGrounding.searchResults` (and `webGrounding.fetchedResults` when a page was fetched). `cost.nonToken.webGrounding` reports the documented maximum search fee from one search per question and the exact successful-fetch fee. Perplexity does not report the number of searches actually billed, so the search amount is an upper bound: duplicate queries may share a search and failed searches are not billed. Fetched text and search evidence are already included in `usage.input_tokens`. Grounded requests are limited to 100 questions by the provider; the common 32-question package limit still applies.
 
-Grounded `locate` requires ordinary text state, not a URL-only state. A span found in search evidence has `searchResult`, and its offsets refer to that result's snippet.
+Grounded `locate` requires ordinary text state, not a URL-only state, and is sent through `classify_extract` with `mode: "web_grounding"`; its result carries the same `webGrounding` evidence. A span found in search evidence has `searchResult`, and its offsets refer to that result's snippet.
 
 ## Liquid d1.2 typed reads and media
 
-`liquid-api` uses `POST https://api.liquid.ai/decisions/v1/systemone` with `LIQUID_API_KEY`. It supports bool, choice, score, box, and d1.2's typed reads and estimates. Values are read, not converted: a number answer keeps the printed `text`, `unit`, `span` and `found` probability when the provider reports them. Spans count Unicode code points; JSON object positions use the provider's two-space-indented rendering.
+`liquid-api` uses `POST https://api.liquid.ai/decisions/v1/systemone` with `LIQUID_API_KEY`. Classification uses `classify` (bool, choice, multi_choice, score). Every read uses `classify_extract`: `text`, `number`, `date`, `spans`, `box`, `boxes` and `estimate`. Both tools select the same `d1.2` or `d1.2-ultra` route. Values are read, not converted: a number answer keeps the printed `text`, `unit`, `span` and `found` probability when the provider reports them. Spans count Unicode code points; JSON object positions use the provider's two-space-indented rendering.
 
 ```js
-classify({
+classify_extract({
   state: "Invoice total: 1234.50 EUR, due 03/04/2026.",
   questions: {
     total: { type: "number", instructions: "Invoice total", unit: "EUR" },
     due: { type: "date", instructions: "Payment due date" },
     people: { type: "estimate", instructions: "How many people attended?", range: [0, 60], step: 1, unit: "people" },
+  },
+});
+
+classify({
+  state: "Invoice total: 1234.50 EUR, due 03/04/2026.",
+  questions: {
     topics: { type: "multi_choice", instructions: "Which topics apply?", criteria: { billing: "Charges", delivery: "Shipping" } },
   },
 });
 ```
 
-`text` returns a typed value. `number` and `date` preserve a present-but-unparseable value as `value: null` or `date: null`, together with the provider's `found`, `text` and `span` metadata; this is different from a field that was not found at all. `spans` and `boxes` return provider slot semantics: `presence` gives each slot's probability, `spans`/`boxes` retain slots at or above 0.5, and `atLeast: true` means more matches may exist. `estimate` returns `{ value, interval, unit? }`; request ranges and returned intervals may be negative or fractional. Multi-select answers use `choices` plus independent per-label probabilities that do **not** sum to one.
+Each `classify_extract` answer uses the extraction shape: `{ type, value, ...metadata }`. `text` puts the read string in `value`. `number` and `date` keep a present-but-unparseable value as `value: null`, together with the provider's `found`, `text` and `span` metadata; this is different from a value that was not found at all. `spans` and `boxes` put the matched passage texts or box edges in `value` and return provider slot semantics separately: `presence` gives each slot's probability, `spans`/`boxes` retain slots at or above 0.5, and `atLeast: true` means more matches may exist. `box` returns one normalized box with `confidence`. `estimate` returns `value` with an `interval` and optional `unit`; request ranges and returned intervals may be negative or fractional. Multi-select answers stay in `classify` and use `choices` plus independent per-label probabilities that do **not** sum to one.
 
-Liquid images are top-level `{ content_type, base64 }` entries, not Jev assets. The package validates local PNG/JPEG/WebP files and allows eight images, each within 10,000 32×32 patches and a 100:1 aspect ratio. Audio is sent in a top-level `audio` array as WAV, MP3, FLAC or OGG; up to eight clips and 300 seconds total are documented by Liquid. Video is not documented for Liquid and is rejected locally. Codec compatibility and clip duration remain provider-owned; the package validates container bytes and transport size, not decoded audio length.
+Liquid images are top-level `{ content_type, base64 }` entries, not Jev assets. The package validates local PNG/JPEG/WebP files and allows eight images, each within 10,000 32×32 patches and a 100:1 aspect ratio. Reads and spans point into the state text; a value that appears only in an image is not found, so send the document's text or OCR text as `state`. Audio is sent in a top-level `audio` array as WAV, MP3, FLAC or OGG; up to eight clips and 300 seconds total are documented by Liquid. Video is not documented for Liquid and is rejected locally. Codec compatibility and clip duration remain provider-owned; the package validates container bytes and transport size, not decoded audio length.
 
 ## Clef-omni media
 
@@ -452,9 +460,14 @@ classify({
 
 Local audio may be WAV, MP3, FLAC or OGG; local video may be MP4 or WebM. Container bytes must match. The documented provider maxima are four audio clips of 8 MiB and 300 seconds each, and two videos of 16 MiB and 60 seconds each with at most 16 MiB combined audio/video. Existing package request and image limits still apply. Duration and codec compatibility are enforced by the provider, not by the package. Media on other Cloudflare models is rejected locally instead of being silently dropped.
 
-## Cloudflare Clairic extraction
+## Extraction: `classify_extract`
 
-Use **`classify_extract`** for structured extraction. It selects the configured default route and sends `fields`, not classifier questions; use `clairic-api`, `openrouter-extractions-api` or `litellm-extraction-api` as the default. The library exports `extract(params, { settings, cwd, signal? })`.
+Use **`classify_extract`** for every read; it never makes a classification decision. It selects the configured default route and accepts exactly one of two request shapes:
+
+- `fields` sends Clairic-shaped field specifications to `clairic-api`, `openrouter-extractions-api` or `litellm-extraction-api`.
+- `questions` sends typed extraction questions (`text`, `number`, `date`, `spans`, `box`, `boxes`, `locate`, `estimate` and Inception `extract`) to the configured decision route. This is how direct `liquid-api` `d1.2` and `d1.2-ultra` reads are reached, and it keeps Jev box, Perplexity locate and Inception extract reachable now that `classify` answers classification decisions only.
+
+Route capability checks do not change with the tool. A route that never supported a read still rejects it locally, extraction-field routes reject typed questions, and a `bool`, `choice`, `multi_choice` or `score` question sent to `classify_extract` is rejected with a pointer to `classify`. The library exports `extract(params, { settings, cwd, signal? })`.
 
 ```js
 classify_extract({
@@ -471,6 +484,26 @@ classify_extract({
 Clairic field types are `text`, `number`, `compute`, `date`, `time`, `datetime`, `duration`, `boolean`, `enum`, `object`, `list`, `estimate` and `forecast`. The tool validates names and documented field keys, including nested `properties` and `items`. Each result answer contains the provider's `type`, `value`, and any documented metadata it returned, such as `span`, `confidence`, `source`, `mean` or `quantiles`. `truncated: true` means generated fields were incomplete or invalid; do not treat that output as complete.
 
 Caller options use `includeQuantiles` and `returnStateText`; adapters send the documented snake_case wire keys. Direct Clairic accepts PNG/JPEG/WebP images and PDF documents as local files, with optional clockwise `rotation: 0 | 90 | 180 | 270` on an image descriptor. It allows at most four rendered images/PDF pages combined, 4 MiB per file and 8 MiB combined decoded media. OpenRouter Extractions uses `assets` instead, does not accept PDFs on the Clairic model, and enforces per-model field tiers and keys from its native schema. Liquid images require estimate-only fields with text list items; ScaleDown accepts one PDF or image and no simultaneous text state; LiteLLM `/v1/extraction` supports Clairic-shaped fields and images but not PDFs. Remote URLs and encrypted PDFs are rejected. Exact PDF page rendering and character-offset units remain provider-owned. Current direct Clairic pricing is $0.10 per million input tokens until 2026-12-01 and $0.24 afterward; output generation is not charged separately. Configure an explicit `pricing` override if your account has different rates.
+
+### Typed extraction questions
+
+`questions` uses the same question objects previously accepted by `classify`, the same route capability checks, the same default-then-fallback policy, and the same usage/cost reporting. It returns extraction answers instead of decision answers:
+
+```js
+classify_extract({
+  questions: {
+    total: { type: "number", instructions: "Invoice total", unit: "EUR" },
+    vendors: { type: "spans", instructions: "Every vendor name", max: 8 },
+    logo: { type: "box", instructions: "Locate the vendor logo on the attached page" },
+  },
+  state: "Invoice total: 1234.50 EUR. Vendor: Brew Co.",
+  images: ["invoice.png"],
+});
+```
+
+Every answer is `{ type, value, ...metadata }`, where `value` is the read itself and metadata is provider-reported: `span`, `found`, `path`, `unit`, `text`, `interval`, `confidence`, `presence`, `count`, `atLeast`, `spans`, `boxes` or `notStated` as applicable. `refusal`, `no_match` and `ambiguous` are explicit `type` values with `value: null`. `truncated` is always `false` here because typed reads validate values instead of generating fields. `citations`, `webGrounding` and `attemptedRoutes` appear when the answering route provides them.
+
+Question mode accepts local path strings or named `{id, path}`/`{id, url}` images referenced with `{$image:id}`, media on routes that document it, and `mode: "web_grounding"` for Perplexity locate. Field mode keeps its local-path/`rotation` image contract. `documents`, `referenceDate` and `options` are field-mode only, and both modes are rejected together in one request.
 
 ## Microsoft Decision-1 on Foundry
 
@@ -567,7 +600,7 @@ TypeSafe Jev images are experimental and require opt-in. Use PNG/JPEG. Each side
 }
 ```
 
-With an image, a question such as `{ "type": "box", "instructions": "Find the mug in the first image." }` returns normalized `top`, `bottom`, `left`, `right` edges and confidence. Box needs Jev 1.14 (`jev-preview` or `jev-1.14.0`) and both opt-ins. It is not production-grade localization. A box does not mean the object exists: pair it with a bool existence question when necessary.
+With an image, `classify_extract({ state, images: ["scene.png"], questions: { target: { "type": "box", "instructions": "Find the mug in the first image." } } })` returns normalized `top`, `bottom`, `left`, `right` edges and confidence as `{ type: "box", value: { top, bottom, left, right }, confidence }`. Box needs Jev 1.14 (`jev-preview` or `jev-1.14.0`) and both opt-ins. It is not production-grade localization. A box does not mean the object exists: pair it with a bool existence question sent through `classify` when necessary.
 
 ### Named images and composable image content
 
@@ -798,17 +831,17 @@ No provider calls are made by these commands. Live tests belong to the user:
 
 1. Keep Codex logged in and configure an OpenAI API key. Select `openai-api/gpt-6-luna`, classify one bool, and verify chat login did not change.
 2. Select each provider and ask bool/choice/score questions; check probabilities, selected model and usage.
-3. Try a small PNG on OpenAI, Perplexity and Clef. Enable Jev images explicitly before trying its preview; verify box coordinates separately.
+3. Try a small PNG on OpenAI, Perplexity and Clef. Enable Jev images explicitly before trying its preview; verify box coordinates separately with `classify_extract`.
 4. Cancel an in-flight call and check a deliberately invalid model/key. Errors must be safe; only missing keys and HTTP 401/404/429 may select an explicitly configured fallback. Timeout/network/403/5xx/malformed results must not trigger another route.
 5. Use `/classifier use` in a trusted project and confirm unrelated settings and both route lists remain intact. Check legacy-only defaults as well as nested defaults.
 6. Configure your Foundry endpoint and deployment name, select `microsoft-api`, and verify bool/choice/score responses and token usage. Verify that a PNG image is sent through `assets` and that box is rejected locally; repeat with an Entra bearer token only when you own one.
 7. Configure two `compare` pairs and explicitly invoke `classify_compare`; confirm labeled successes/errors, duration, unchanged defaults, and that cancellation prevents subsequent calls. Each valid entry may be billed.
 8. In your own controlled deployment, verify missing keys and HTTP 401/404/429 allow only configured fallbacks; duplicate routes are never called twice. Verify low confidence and refusals return normally without switching models.
-9. On Jev, enable the image/box flags and try the named scene/reference example above. Compare visual choice/score criteria, then a box plus a separate existence question. Verify repeated references and choice batching do not leave unreferenced assets. Try a 279-pixel side and confirm local rejection.
+9. On Jev, enable the image/box flags and try the named scene/reference example above. Compare visual choice/score criteria, then a box through `classify_extract` plus a separate existence bool through `classify`. Verify repeated references and choice batching do not leave unreferenced assets. Try a 279-pixel side and confirm local rejection.
 10. On OpenAI, try one shared named local image plus a question-specific local image, then replace the latter with a public HTTPS descriptor. Confirm references stay in their intended placements. On Perplexity, try named state references and eight small images; instruction/criterion images should fail locally.
-11. Invoke `classifier_box_image` with the exact local scene and a returned box in both overlay and crop modes. Confirm pixel bounds and orientation visually, no files are written, invalid/reversed edges are rejected, and cancellation interrupts processing. Check EXIF-oriented photos carefully: no automatic rotation is applied.
-12. On Perplexity v1.3, verify locate spans against the original text, then run a small web-grounded bool and inspect `search_results`, `fetched_results` and the non-token fee accounting. Do not enable grounding for sensitive state.
-13. On Liquid d1.2, verify a typed read, a ranged estimate, a multi-select choice, one image and one audio clip. Confirm that unparseable values become `no_match` rather than converted guesses.
+11. Invoke `classifier_box_image` with the exact local scene and a box returned by `classify_extract` in both overlay and crop modes. Confirm pixel bounds and orientation visually, no files are written, invalid/reversed edges are rejected, and cancellation interrupts processing. Check EXIF-oriented photos carefully: no automatic rotation is applied.
+12. On Perplexity v1.3, verify `locate` spans through `classify_extract` against the original text, then run a small web-grounded bool through `classify` and inspect `search_results`, `fetched_results` and the non-token fee accounting. Do not enable grounding for sensitive state.
+13. On Liquid d1.2, verify a typed read, a ranged estimate and a box through `classify_extract`, then a multi-select choice, one image and one audio clip through `classify`. Confirm that unparseable number/date values stay `value: null` with their `text`, `span` and `found` metadata instead of becoming converted guesses, and that a value missing from `state` is reported as not found.
 14. On Clef-omni, verify text, one image, one audio clip and one video in one request, then confirm unsupported media on Clef Flash fails locally. On Clairic, verify a field contract with grounding metadata and `truncated` reporting.
 
 Provider schemas and previews can change; no live entitlement or model-accuracy claim is made by a local build.

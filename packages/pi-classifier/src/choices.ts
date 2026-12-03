@@ -113,7 +113,7 @@ export async function executeChoices(
     if (signal?.aborted)
       throw new ClassifierError("aborted", "Classification was cancelled.");
     const questions = Object.create(null) as Record<string, Question>;
-    // A bool/score/box is evaluated once, not charged again for later choice batches.
+    // A bool/score is evaluated once, not charged again for later choice batches.
     if (calls === 0) {
       for (const [id, question] of Object.entries(input.questions))
         if (question.type !== "choice") questions[id] = question;

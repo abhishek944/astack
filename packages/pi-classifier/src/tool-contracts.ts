@@ -13,16 +13,16 @@ export const CLASSIFY_TREE_TOOL = "classify_tree";
 export const CLASSIFIER_BOX_TOOL = "classifier_box_image";
 
 export const CLASSIFY_TOOL_DESCRIPTION =
-  "Ask a decision model typed questions about text, JSON, images and supported audio/video. Legacy image paths are shared; named path/url descriptors require explicit {$image:id} references. Jev supports images in instructions/criteria; OpenAI supports instruction images and hosted URLs. Unsupported placements fail locally. Returns bool probabilities, choices, scores, Perplexity locate spans, Liquid reads/estimates/multi-select answers and boxes, plus reported token usage and estimated USD cost (or an explicit unavailable reason). mode: web_grounding is an explicit Perplexity opt-in that sends question text and the start of state to web search and adds billed searches/fetches; cost.nonToken reports the documented fees. Experimental Jev box answers require explicit configuration. Provider/model are fixed by pi-classifier.default (or legacy defaultProvider/defaultModel); this tool cannot override them. API-key authentication is independent of Codex chat login. Only explicitly configured fallback routes may be used after a missing key or HTTP 401/404/429 before any batch has completed; never after uncertainty, refusals, timeouts or network failures. Use /classifier list or status to inspect configuration.";
+  "Ask a decision model classification questions about text, JSON, images and supported audio/video: yes/no (bool), category (choice), multi-choice (multiple labels) and score. Extraction reads (text, numbers, dates, passages, box/boxes locations, locate offsets, estimates, Inception extract) are not classification and are rejected here; send the same question to classify_extract. Legacy image paths are shared; named path/url descriptors require explicit {$image:id} references. Jev supports images in instructions/criteria; OpenAI supports instruction images and hosted URLs. Unsupported placements fail locally. Returns bool probabilities, choices, multi-choice probabilities and scores, plus reported token usage and estimated USD cost (or an explicit unavailable reason). mode: web_grounding is an explicit Perplexity opt-in that sends question text and the start of state to web search and adds billed searches/fetches; cost.nonToken reports the documented fees. Provider/model are fixed by pi-classifier.default (or legacy defaultProvider/defaultModel); this tool cannot override them. API-key authentication is independent of Codex chat login. Only explicitly configured fallback routes may be used after a missing key or HTTP 401/404/429 before any batch has completed; never after uncertainty, refusals, timeouts or network failures. Use /classifier list or status to inspect configuration.";
 
 export const CLASSIFY_COMPARE_TOOL_DESCRIPTION =
-  "Explicitly compare the same typed questions and state using exactly pi-classifier.compare provider/model pairs. Each entry makes potentially billable requests, including multiple requests when choice batching is configured. No fallback, default substitution, provider/model overrides, or default changes. Returns labeled results, duration, usage, estimated USD costs (or unavailable reasons) and safe per-entry failures; cancellation retains completed results and prevents later requests.";
+  "Explicitly compare the same classification questions and state using exactly pi-classifier.compare provider/model pairs. Each entry makes potentially billable requests, including multiple requests when choice batching is configured. No fallback, default substitution, provider/model overrides, or default changes. Returns labeled results, duration, usage, estimated USD costs (or unavailable reasons) and safe per-entry failures; cancellation retains completed results and prevents later requests.";
 
 export const CLASSIFY_TREE_TOOL_DESCRIPTION =
   "Classify text, JSON or supported images through a nested classification tree. tree is an inline roots/id/description/children object or a local JSON file inside cwd. Choose among siblings, automatically follow sole children without model calls, and return Level1/Level2/etc under levels with per-step provenance, total providerCalls, reported usage and estimated USD cost. NONE, batching and initial fallback follow configured settings; after a successful decision the route is pinned. no_match, ambiguous and refusal retain only the selected prefix. Automatic steps are structural, not model confirmation; greedy traversal is not a global best-path guarantee. No provider/model override or comparison.";
 
 export const CLASSIFIER_BOX_TOOL_DESCRIPTION =
-  "Render a normalized bounding box on a local image, or crop to it, entirely locally. Use to inspect a box answer from classify. overlay keeps the image and draws a rectangle; crop returns only the clamped region. Returns a PNG plus exact source-pixel box metadata. No provider request, upload, resizing or disk write. A box is a localization hint, not proof that the object exists.";
+  "Render a normalized bounding box on a local image, or crop to it, entirely locally. Use to inspect a box value returned by classify_extract. overlay keeps the image and draws a rectangle; crop returns only the clamped region. Returns a PNG plus exact source-pixel box metadata. No provider request, upload, resizing or disk write. A box is a localization hint, not proof that the object exists.";
 
 const imageReference = Type.Object(
   { $image: Type.String({ pattern: "^[a-zA-Z0-9_-]{1,64}$" }) },
@@ -44,34 +44,8 @@ function imageContent(maxLength: number, nonempty = false) {
 const shortText = imageContent(4096);
 const instructionContent = imageContent(16384, true);
 
-const charSpan = Type.Tuple([
-  Type.Integer({ minimum: 0 }),
-  Type.Integer({ minimum: 0 }),
-]);
-
 // Numeric estimation ranges may be negative or fractional; they are not text offsets.
 const numericRange = Type.Tuple([Type.Number(), Type.Number()]);
-
-const boxEdges = Type.Object(
-  {
-    top: Type.Number(),
-    bottom: Type.Number(),
-    left: Type.Number(),
-    right: Type.Number(),
-  },
-  { additionalProperties: false },
-);
-
-const textSpan = Type.Object(
-  {
-    start: Type.Integer({ minimum: 0 }),
-    end: Type.Integer({ minimum: 0 }),
-    text: Type.String(),
-    score: Type.Number({ minimum: 0, maximum: 1 }),
-    searchResult: Type.Optional(Type.Integer({ minimum: 0 })),
-  },
-  { additionalProperties: false },
-);
 
 const webSearchResult = Type.Object(
   {
@@ -108,45 +82,7 @@ const nonTokenCost = Type.Object(
   { additionalProperties: false },
 );
 
-const question = Type.Union([
-  Type.Object(
-    {
-      type: Type.Literal("bool"),
-      instructions: instructionContent,
-      criteria: Type.Optional(
-        Type.Object(
-          { true: Type.Optional(shortText), false: Type.Optional(shortText) },
-          { additionalProperties: false },
-        ),
-      ),
-    },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    {
-      type: Type.Literal("choice"),
-      instructions: instructionContent,
-      criteria: Type.Record(
-        Type.String({ minLength: 1, maxLength: 128 }),
-        shortText,
-        { minProperties: 1 },
-      ),
-      booleanValues: Type.Optional(Type.Boolean()),
-    },
-    { additionalProperties: false },
-  ),
-  Type.Object(
-    {
-      type: Type.Literal("score"),
-      instructions: instructionContent,
-      criteria: Type.Array(imageContent(4096, true), {
-        minItems: 2,
-        maxItems: 10,
-      }),
-      descriptions: Type.Optional(Type.Array(Type.String({ maxLength: 4096 }))),
-    },
-    { additionalProperties: false },
-  ),
+const extractionQuestion = Type.Union([
   Type.Object(
     {
       type: Type.Literal("box"),
@@ -217,6 +153,48 @@ const question = Type.Union([
     },
     { additionalProperties: false },
   ),
+]);
+
+// Classification decisions are the only question family `classify` accepts.
+const classificationQuestion = Type.Union([
+  Type.Object(
+    {
+      type: Type.Literal("bool"),
+      instructions: instructionContent,
+      criteria: Type.Optional(
+        Type.Object(
+          { true: Type.Optional(shortText), false: Type.Optional(shortText) },
+          { additionalProperties: false },
+        ),
+      ),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      type: Type.Literal("choice"),
+      instructions: instructionContent,
+      criteria: Type.Record(
+        Type.String({ minLength: 1, maxLength: 128 }),
+        shortText,
+        { minProperties: 1 },
+      ),
+      booleanValues: Type.Optional(Type.Boolean()),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      type: Type.Literal("score"),
+      instructions: instructionContent,
+      criteria: Type.Array(imageContent(4096, true), {
+        minItems: 2,
+        maxItems: 10,
+      }),
+      descriptions: Type.Optional(Type.Array(Type.String({ maxLength: 4096 }))),
+    },
+    { additionalProperties: false },
+  ),
   Type.Object(
     {
       type: Type.Literal("multi_choice"),
@@ -237,13 +215,18 @@ export const classifyParameters = Type.Object(
       ],
       {
         description:
-          "Text or JSON data to classify. Use explicit {$image:id} objects to place named images in state on Jev, OpenAI or Perplexity. Other JSON remains data. All questions refer to this same state.",
+          "Text or JSON source material. Use explicit {$image:id} objects to place named images in state on supported routes. Other JSON remains data. All questions refer to this same state.",
       },
     ),
     questions: Type.Record(
       Type.String({ pattern: "^[a-zA-Z0-9_-]{1,64}$" }),
-      question,
-      { minProperties: 1, maxProperties: 1000 },
+      classificationQuestion,
+      {
+        minProperties: 1,
+        maxProperties: 1000,
+        description:
+          "Classification decisions only: bool, choice, multi_choice and score. Extraction reads (text, number, date, spans, box, boxes, locate, estimate, extract) belong to classify_extract and are rejected here.",
+      },
     ),
     mode: Type.Optional(
       Type.Literal("web_grounding"),
@@ -350,75 +333,6 @@ export const classifyOutput = Type.Object({
         probabilities: Type.Optional(
           Type.Record(Type.String(), Type.Number({ minimum: 0, maximum: 1 })),
         ),
-      }),
-      Type.Object({
-        type: Type.Literal("box"),
-        box: Type.Object({
-          top: Type.Number(),
-          bottom: Type.Number(),
-          left: Type.Number(),
-          right: Type.Number(),
-        }),
-        confidence: Type.Number({ minimum: 0, maximum: 1 }),
-        found: Type.Optional(Type.Number({ minimum: 0, maximum: 1 })),
-      }),
-      Type.Object({ type: Type.Literal("locate"), spans: Type.Array(textSpan) }),
-      Type.Object({
-        type: Type.Literal("extract"),
-        spans: Type.Record(Type.String(), Type.Array(textSpan)),
-        notStated: Type.Record(Type.String(), Type.Number({ minimum: 0, maximum: 1 })),
-      }),
-      Type.Object({
-        type: Type.Literal("text"),
-        text: Type.String(),
-        span: Type.Optional(Type.Union([charSpan, Type.Null()])),
-        found: Type.Optional(Type.Number({ minimum: 0, maximum: 1 })),
-        path: Type.Optional(Type.String()),
-      }),
-      Type.Object({
-        type: Type.Literal("number"),
-        value: Type.Union([Type.Number(), Type.Null()]),
-        unit: Type.Optional(Type.Union([Type.String(), Type.Null()])),
-        text: Type.Optional(Type.Union([Type.String(), Type.Null()])),
-        span: Type.Optional(Type.Union([charSpan, Type.Null()])),
-        found: Type.Optional(Type.Number({ minimum: 0, maximum: 1 })),
-        path: Type.Optional(Type.String()),
-      }),
-      Type.Object({
-        type: Type.Literal("date"),
-        date: Type.Union([Type.String(), Type.Null()]),
-        text: Type.Optional(Type.Union([Type.String(), Type.Null()])),
-        span: Type.Optional(Type.Union([charSpan, Type.Null()])),
-        found: Type.Optional(Type.Number({ minimum: 0, maximum: 1 })),
-        path: Type.Optional(Type.String()),
-      }),
-      Type.Object({
-        type: Type.Literal("spans"),
-        spans: Type.Array(Type.Object({
-          text: Type.String(),
-          span: charSpan,
-          found: Type.Number({ minimum: 0, maximum: 1 }),
-        }, { additionalProperties: false })),
-        count: Type.Integer({ minimum: 0 }),
-        atLeast: Type.Boolean(),
-        presence: Type.Array(Type.Number({ minimum: 0, maximum: 1 })),
-      }),
-      Type.Object({
-        type: Type.Literal("boxes"),
-        boxes: Type.Array(Type.Object({
-          box: boxEdges,
-          found: Type.Number({ minimum: 0, maximum: 1 }),
-          confidence: Type.Number({ minimum: 0, maximum: 1 }),
-        }, { additionalProperties: false })),
-        count: Type.Integer({ minimum: 0 }),
-        atLeast: Type.Boolean(),
-        presence: Type.Array(Type.Number({ minimum: 0, maximum: 1 })),
-      }),
-      Type.Object({
-        type: Type.Literal("estimate"),
-        value: Type.Number(),
-        interval: numericRange,
-        unit: Type.Optional(Type.Union([Type.String(), Type.Null()])),
       }),
       Type.Object({
         type: Type.Literal("multi_choice"),
@@ -652,7 +566,7 @@ export const boxOutput = Type.Object({
 
 export const CLASSIFY_EXTRACT_TOOL = "classify_extract";
 export const CLASSIFY_EXTRACT_TOOL_DESCRIPTION =
-  "Extract typed fields with Cloudflare Clairic using the configured clairic-api route. fields maps names to provider field specifications such as text, number, date, enum, object, list, estimate and forecast; nested object/list fields are supported. State is text/JSON and optional images or embedded PDF paths are sent to the provider. Returns typed values with optional grounding metadata plus reported token usage and estimated USD cost. Rendering is provider-owned; truncated reports incomplete generated fields. The tool cannot override the provider or model.";
+  "Read values out of source material; this tool does not make classification decisions. Use fields for Clairic-shaped field specifications (text, number, date, enum, object, list, estimate, forecast) on clairic-api, openrouter-extractions-api or litellm-extraction-api, or questions for typed extraction reads (text, number, date, spans, box, boxes, locate, estimate and Inception extract) on the configured decision route, including direct liquid-api d1.2 and d1.2-ultra. Supply exactly one of fields or questions. State is text/JSON plus optional images; field mode also accepts PDF documents. Question answers return {type, value, ...metadata} such as span, found, path and confidence. Returns reported token usage and estimated USD cost; truncated reports incomplete generated field output. The tool cannot override the provider or model.";
 
 // The model-facing JSON schema avoids $ref: validation of nested fields is runtime-owned.
 const extractionFieldDefinition = Type.Object(
@@ -729,10 +643,28 @@ const extractionFieldDefinition = Type.Object(
 export const classifyExtractParameters = Type.Object(
   {
     state: Type.Optional(classifyParameters.properties.state),
-    fields: Type.Record(
-      Type.String({ pattern: "^[A-Za-z_][A-Za-z0-9_.-]{0,63}$" }),
-      extractionFieldDefinition,
-      { minProperties: 1 },
+    fields: Type.Optional(
+      Type.Record(
+        Type.String({ pattern: "^[A-Za-z_][A-Za-z0-9_.-]{0,63}$" }),
+        extractionFieldDefinition,
+        {
+          minProperties: 1,
+          description:
+            "Field specifications for clairic-api, openrouter-extractions-api or litellm-extraction-api. Supply exactly one of fields or questions.",
+        },
+      ),
+    ),
+    questions: Type.Optional(
+      Type.Record(
+        Type.String({ pattern: "^[a-zA-Z0-9_-]{1,64}$" }),
+        extractionQuestion,
+        {
+          minProperties: 1,
+          maxProperties: 1000,
+          description:
+            "Typed extraction reads on the configured decision route: text, number, date, spans, box, boxes, locate, estimate and Inception extract. Supply exactly one of fields or questions.",
+        },
+      ),
     ),
     images: Type.Optional(
       Type.Array(
@@ -740,18 +672,39 @@ export const classifyExtractParameters = Type.Object(
           Type.String({ minLength: 1, maxLength: 4096 }),
           Type.Object(
             {
+              id: Type.String({ pattern: "^[a-zA-Z0-9_-]{1,64}$" }),
               path: Type.String({ minLength: 1, maxLength: 4096 }),
-              rotation: Type.Optional(Type.Union([
-                Type.Literal(0), Type.Literal(90), Type.Literal(180), Type.Literal(270),
-              ])),
+            },
+            { additionalProperties: false },
+          ),
+          Type.Object(
+            {
+              id: Type.String({ pattern: "^[a-zA-Z0-9_-]{1,64}$" }),
+              url: Type.String({ minLength: 1, maxLength: 4096 }),
+            },
+            { additionalProperties: false },
+          ),
+          Type.Object(
+            {
+              path: Type.String({ minLength: 1, maxLength: 4096 }),
+              rotation: Type.Optional(
+                Type.Union([
+                  Type.Literal(0), Type.Literal(90), Type.Literal(180), Type.Literal(270),
+                ]),
+              ),
             },
             { additionalProperties: false },
           ),
         ]),
-        { maxItems: 4 },
+        {
+          maxItems: 128,
+          description:
+            "Field mode: local path strings or {path, rotation}, where rotation is Clairic-only. Question mode: local paths or named {id, path}/{id, url} descriptors referenced with {$image:id}. The selected route enforces its own image limit.",
+        },
       ),
     ),
-    documents: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 4096 }), { maxItems: 4 })),
+    media: classifyParameters.properties.media,
+    documents: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 4096 }), { maxItems: 4, description: "Field mode only: local unencrypted PDF paths inside cwd." })),
     referenceDate: Type.Optional(Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" })),
     options: Type.Optional(
       Type.Object(
@@ -762,6 +715,7 @@ export const classifyExtractParameters = Type.Object(
         { additionalProperties: false },
       ),
     ),
+    mode: Type.Optional(Type.Literal("web_grounding")),
   },
   { additionalProperties: false },
 );
@@ -782,4 +736,7 @@ export const classifyExtractOutput = Type.Object({
   providerCost: classifyOutput.properties.providerCost,
   requestId: Type.Optional(Type.String()),
   stateText: Type.Optional(Type.String()),
+  citations: classifyOutput.properties.citations,
+  webGrounding: classifyOutput.properties.webGrounding,
+  attemptedRoutes: classifyOutput.properties.attemptedRoutes,
 });

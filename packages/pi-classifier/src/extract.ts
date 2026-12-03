@@ -1,17 +1,26 @@
 import { resolveApiKey, type CredentialSource } from "./auth.js";
+import { runDecisionRequest } from "./classify.js";
 import { resolveModel } from "./config.js";
 import { estimateCost, tokenCount } from "./cost.js";
 import { postJson } from "./http.js";
 import { prepareExtractionInput, type PreparedExtractionInput } from "./inputs.js";
-import { unwrapCloudflare } from "./providers.js";
+import { classifyWithProvider, unwrapCloudflare } from "./providers.js";
+import { validateExtractionQuestions, validateImageDescriptors } from "./validation.js";
 import {
   ClassifierError,
   isRecord,
   userError,
+  type Answer,
   type ClassifierCost,
+  type ClassifierResult,
+  type DecisionInput,
   type ExtractParams,
-  type JsonLike,
   type ExtractResult,
+  type ExtractionAnswer,
+  type ExtractionQuestion,
+  type ImageInput,
+  type JsonLike,
+  type ResolvedModel,
 } from "./types.js";
 
 export type ExtractOptions = {
@@ -51,7 +60,7 @@ function jsonLike(value: unknown): value is JsonLike {
   return Object.values(value).every(jsonLike);
 }
 
-function parseAnswers(value: unknown, fields: ExtractParams["fields"]): Record<string, ExtractResult["answers"][string]> {
+function parseAnswers(value: unknown, fields: NonNullable<ExtractParams["fields"]>): Record<string, ExtractResult["answers"][string]> {
   if (!isRecord(value)) throw new ClassifierError("response", CLAIRIC_LABEL + " returned invalid answers.");
   const answers: Record<string, ExtractResult["answers"][string]> = Object.create(null);
   for (const name of Object.keys(fields)) {
@@ -70,13 +79,20 @@ function parseAnswers(value: unknown, fields: ExtractParams["fields"]): Record<s
   return answers;
 }
 
-/** Cloudflare Clairic structured extraction through the configured clairic-api route. */
+/**
+ * `classify_extract` entry point. Two exclusive modes share the extraction result contract:
+ * `fields` for Clairic-shaped field specs on extraction routes, and `questions` for typed
+ * extraction reads on decision routes, including direct Liquid `d1.2`/`d1.2-ultra`.
+ */
 export async function extract(params: unknown, options: ExtractOptions): Promise<ExtractResult> {
   if (params === null || typeof params !== "object" || Array.isArray(params))
-    throw new ClassifierError("input", "extract requires an object with fields and optional state/media.");
+    throw new ClassifierError("input", "extract requires an object with fields or questions and optional state/media.");
   const input = params as ExtractParams;
   if (options.signal?.aborted)
     throw new ClassifierError("aborted", "Extraction was cancelled.");
+  if ((input.fields === undefined) === (input.questions === undefined))
+    throw new ClassifierError("input", "classify_extract needs exactly one of fields (field specifications) or questions (typed extraction reads).");
+  if (input.questions !== undefined) return extractQuestions(input, options);
   const route = resolveModel(options.settings, undefined, options.credentialSource ?? "pi-store");
   const apiKey = route.authMode === "none" ? "" : resolveApiKey(route, options.credentialSource ?? "pi-store");
   const prepared = await prepareExtractionInput(
@@ -130,6 +146,179 @@ export async function extract(params: unknown, options: ExtractOptions): Promise
 
 function costOf(route: import("./types.js").ResolvedModel, usage: unknown): ClassifierCost {
   return estimateCost(route, usage);
+}
+
+/** Result-value view of one extraction answer; the read itself stays in metadata. */
+function extractionAnswer(answer: Answer): ExtractionAnswer {
+  switch (answer.type) {
+    case "text": {
+      const parsed: ExtractionAnswer = { type: "text", value: answer.text };
+      if (answer.span !== undefined) parsed.span = answer.span;
+      if (answer.found !== undefined) parsed.found = answer.found;
+      if (answer.path !== undefined) parsed.path = answer.path;
+      return parsed;
+    }
+    case "number": {
+      const parsed: ExtractionAnswer = { type: "number", value: answer.value };
+      if (answer.unit !== undefined) parsed.unit = answer.unit;
+      if (answer.text !== undefined) parsed.text = answer.text;
+      if (answer.span !== undefined) parsed.span = answer.span;
+      if (answer.found !== undefined) parsed.found = answer.found;
+      if (answer.path !== undefined) parsed.path = answer.path;
+      return parsed;
+    }
+    case "date": {
+      const parsed: ExtractionAnswer = { type: "date", value: answer.date };
+      if (answer.text !== undefined) parsed.text = answer.text;
+      if (answer.span !== undefined) parsed.span = answer.span;
+      if (answer.found !== undefined) parsed.found = answer.found;
+      if (answer.path !== undefined) parsed.path = answer.path;
+      return parsed;
+    }
+    case "estimate": {
+      const parsed: ExtractionAnswer = { type: "estimate", value: answer.value, interval: answer.interval };
+      if (answer.unit !== undefined) parsed.unit = answer.unit;
+      return parsed;
+    }
+    case "spans": {
+      const parsed: ExtractionAnswer = {
+        type: "spans",
+        value: answer.spans.map((span) => span.text),
+        spans: answer.spans.map((span) => ({ text: span.text, span: span.span, found: span.found })),
+        count: answer.count,
+        atLeast: answer.atLeast,
+        presence: answer.presence,
+      };
+      return parsed;
+    }
+    case "boxes": {
+      const parsed: ExtractionAnswer = {
+        type: "boxes",
+        value: answer.boxes.map((entry) => entry.box),
+        boxes: answer.boxes.map((entry) => ({ box: entry.box, found: entry.found, confidence: entry.confidence })),
+        count: answer.count,
+        atLeast: answer.atLeast,
+        presence: answer.presence,
+      };
+      return parsed;
+    }
+    case "box": {
+      const parsed: ExtractionAnswer = { type: "box", value: answer.box, confidence: answer.confidence };
+      if (answer.found !== undefined) parsed.found = answer.found;
+      return parsed;
+    }
+    case "locate": {
+      const parsed: ExtractionAnswer = {
+        type: "locate",
+        value: answer.spans.map((span) => span.text),
+        spans: answer.spans.map((span) => ({
+          start: span.start,
+          end: span.end,
+          text: span.text,
+          score: span.score,
+          ...(span.searchResult !== undefined ? { searchResult: span.searchResult } : {}),
+        })),
+      };
+      return parsed;
+    }
+    case "extract": {
+      const parsed: ExtractionAnswer = {
+        type: "extract",
+        value: Object.fromEntries(
+          Object.entries(answer.spans).map(([field, spans]) => [field, spans.map((span) => span.text)]),
+        ),
+        spans: Object.fromEntries(
+          Object.entries(answer.spans).map(([field, spans]) => [
+            field,
+            spans.map((span) => ({
+              start: span.start,
+              end: span.end,
+              text: span.text,
+              score: span.score,
+              ...(span.searchResult !== undefined ? { searchResult: span.searchResult } : {}),
+            })),
+          ]),
+        ),
+        notStated: answer.notStated,
+      };
+      return parsed;
+    }
+    case "refusal":
+    case "no_match":
+    case "ambiguous":
+      return { type: answer.type, value: null };
+    default:
+      throw new ClassifierError(
+        "response",
+        "Extraction questions returned a " + answer.type + " decision, which is not an extraction read.",
+      );
+  }
+}
+
+function questionExtractionResult(
+  route: ResolvedModel,
+  result: ClassifierResult,
+  questions: Record<string, ExtractionQuestion>,
+): ExtractResult {
+  const answers: Record<string, ExtractionAnswer> = Object.create(null);
+  for (const id of Object.keys(questions)) {
+    const answer = result.answers[id];
+    if (answer === undefined)
+      throw new ClassifierError("response", "The selected route did not return an answer for " + id + ".");
+    answers[id] = extractionAnswer(answer);
+  }
+  const extracted: ExtractResult = {
+    provider: route.route,
+    model: route.model,
+    answers,
+    // Typed reads return provider-validated values; no generated field output can truncate.
+    truncated: false,
+    cost: result.cost,
+  };
+  if (result.usage !== undefined) extracted.usage = result.usage;
+  if (result.providerCost !== undefined) extracted.providerCost = result.providerCost;
+  if (result.requestId !== undefined) extracted.requestId = result.requestId;
+  if (result.citations !== undefined) extracted.citations = result.citations;
+  if (result.webGrounding !== undefined) extracted.webGrounding = result.webGrounding;
+  if (result.attemptedRoutes !== undefined) extracted.attemptedRoutes = result.attemptedRoutes;
+  if (Buffer.byteLength(JSON.stringify(extracted, null, 2)) > 40 * 1024)
+    throw new ClassifierError("response", "Extraction result exceeds the 40 KiB tool output limit. Ask for fewer or narrower reads.");
+  return extracted;
+}
+
+/** Typed extraction questions on a decision route; the route itself supplies the read primitives. */
+async function extractQuestions(input: ExtractParams, options: ExtractOptions): Promise<ExtractResult> {
+  const questions = validateExtractionQuestions(input.questions);
+  if (input.documents !== undefined)
+    throw new ClassifierError("capability", "PDF documents are accepted only by field extraction. Send the document's text as state for typed reads.");
+  if (input.referenceDate !== undefined || input.options !== undefined)
+    throw new ClassifierError("capability", "referenceDate and options apply only to field extraction.");
+  if (input.state === undefined)
+    throw new ClassifierError("input", "Extraction questions require state: pass text or JSON. An empty string is allowed for image-only reads.");
+  const decision: DecisionInput = { state: input.state, questions };
+  const images: ImageInput[] = [];
+  for (const image of input.images ?? []) {
+    if (typeof image === "string") {
+      images.push(image);
+    } else if ("id" in image) {
+      images.push("path" in image ? { id: image.id, path: image.path } : { id: image.id, url: image.url });
+    } else {
+      throw new ClassifierError(
+        "input",
+        "Extraction question images must be local path strings or named {id, path}/{id, url} descriptors. Rotation applies only to direct Clairic field extraction.",
+      );
+    }
+  }
+  validateImageDescriptors(images, input.state, questions);
+  if (images.length > 0) decision.images = images;
+  if (input.media !== undefined) decision.media = input.media;
+  if (input.mode !== undefined) decision.mode = input.mode;
+  const { result, route } = await runDecisionRequest(
+    decision,
+    options,
+    (prepared, selected, apiKey) => classifyWithProvider(selected, prepared, apiKey, options.signal),
+  );
+  return questionExtractionResult(route, result, questions);
 }
 
 function finalizeExtraction(
