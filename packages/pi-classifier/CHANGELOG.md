@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.7.0 - 2026-12-03
+
 - Separated the two tool surfaces. `classify` now accepts classification decisions only (`bool`, `choice`, `multi_choice`, `score`) and rejects `text`, `number`, `date`, `spans`, `boxes`, `box`, `locate`, `estimate` and Inception `extract` locally with a pointer to `classify_extract`.
 - `classify_extract` now owns every read. It accepts exactly one of `fields` (Clairic-shaped field specifications on `clairic-api`, `openrouter-extractions-api` or `litellm-extraction-api`) or `questions` (typed extraction reads on the configured decision route). This makes direct `liquid-api` `d1.2`/`d1.2-ultra` reads reachable from `classify_extract`, and keeps Jev `box`, Perplexity `locate` and Inception `extract` supported instead of dropping them.
 - Typed extraction answers use the extraction result shape `{ type, value, ...metadata }`, with `refusal`/`no_match`/`ambiguous` as explicit types and `value: null`. Question mode reports `truncated: false`, and passes through `citations`, `webGrounding` and `attemptedRoutes` when the answering route provides them. Default-then-fallback route selection is shared with `classify`, so moved questions keep their previous route behavior.
