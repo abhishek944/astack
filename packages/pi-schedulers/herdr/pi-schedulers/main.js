@@ -324,6 +324,10 @@ async function prepareFolder(task, runId) {
   const destination = `${home()}/${worktreePath(repoName(task.folder), branch)}`;
   const result = await exec("git", ["-C", task.folder, "worktree", "add", "-b", branch, destination, base]);
   if (result.code !== 0) throw new Error(String(result.stderr ?? "").trim().split("\n")[0] || `git worktree add exited ${result.code}`);
+  const host = parseOrNull(await readTextFile(`${appHome()}/mods/pi-schedulers/host.json`));
+  if (typeof host?.command !== "string" || !Array.isArray(host.args)) throw new Error(`Worktree created at ${destination}, but the scheduler host is unavailable for registration.`);
+  const registered = await exec(host.command, [...host.args, "register-worktree", "--session-id", runId, "--path", destination, "--branch", branch, "--base", base]);
+  if (registered.code !== 0) throw new Error(`Worktree created at ${destination}, but registration failed: ${String(registered.stderr ?? "").trim()}`);
   return destination;
 }
 

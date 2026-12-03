@@ -18,6 +18,7 @@ import { appReachable } from "./app.js";
 import { installSchedulers } from "./install.js";
 import { lockPath, locksDirectory, schedulerDirectory, statePath, statesDirectory, taskPath, tasksDirectory } from "./paths.js";
 import { changeTask, loadSnapshot, saveTask } from "./store.js";
+import { registerWorktree } from "./worktree-registry.js";
 const USAGE = `pi-schedulers — scheduled Pi runs, hosted by the open Herdr window
 
 Usage
@@ -224,6 +225,16 @@ export async function main(argv) {
     const json = flagPresent(parsed, "json");
     try {
         switch (parsed.command) {
+            case "register-worktree": {
+                const sessionId = flagText(parsed, "session-id");
+                const path = flagText(parsed, "path");
+                const branch = flagText(parsed, "branch");
+                const baseBranch = flagText(parsed, "base");
+                if (!sessionId || !path || !branch || !baseBranch)
+                    throw new Error("Worktree registration requires session, path, branch and base.");
+                await registerWorktree({ sessionId, path, branch, baseBranch });
+                return 0;
+            }
             case "models": {
                 const { discoverModels } = await import("./models.js");
                 const result = await discoverModels(flagText(parsed, "folder") ?? process.cwd());

@@ -192,7 +192,7 @@ export function patchLayout(root: LayoutNode): { root: LayoutNode; changed: bool
     const bar: LayoutNode = {
       id: "schedulers-bar",
       type: "block",
-      size: { px: 128 },
+      size: { px: 118 },
       content: { mod: "pi-schedulers", props: { slot: "bar" } },
     };
     const children = [...(host.parent.children ?? [])];
