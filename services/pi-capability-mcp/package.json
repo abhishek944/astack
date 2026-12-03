@@ -19,8 +19,8 @@
     "start": "node dist/service.js"
   },
   "dependencies": {
-    "@abhishek944/pi-classifier": "file:../../packages/pi-classifier",
-    "@abhishek944/pi-image-gen": "file:../../packages/pi-image-gen",
+    "@abhishek944/pi-classifier": "0.7.0",
+    "@abhishek944/pi-image-gen": "0.14.0",
     "@earendil-works/pi-ai": "1.0.4",
     "@earendil-works/pi-coding-agent": "1.4.0",
     "@modelcontextprotocol/sdk": "1.32.1",
