@@ -19,12 +19,12 @@
     },
     {
       "path": "skills/hindsight/SKILL.md",
-      "sha256": "9528df459f72f456cb75de558481d172c59c29b512621f04296992bfd071037b",
+      "sha256": "2598b274c23324d52c5ce9c1f3a7715108518726f710bb2b2522640ab8c48eb6",
       "executable": false
     },
     {
       "path": "skills/implement/SKILL.md",
-      "sha256": "bb006e1bc910142324ed1ad02b96265fc1e936d8ca35e24d069e1a229c321c08",
+      "sha256": "f70477a9e271d19460c663b9ed24941a6000e590e3b6ce20a405335c8c019454",
       "executable": false
     },
     {
@@ -49,7 +49,7 @@
     },
     {
       "path": "skills/refactor/SKILL.md",
-      "sha256": "79b2a29c5f8b112f96ce4a557f35fc56f0aa00496bd466bf63bf4751bff4756a",
+      "sha256": "c6cd3fe9124bafa4842b6816fb0a4a6bab7606c75129974a72d1a9ed26eaa97c",
       "executable": false
     },
     {
@@ -64,7 +64,7 @@
     },
     {
       "path": "skills/secret-handoff/SKILL.md",
-      "sha256": "0274b2552ad1585ae28288fa04d3c82d8fab60245d8a6ecaebfa47ac761fcfe2",
+      "sha256": "2a9d3f05211161451d0938d1a6ae15d17b03c7328552e434a99f809f70a1e2db",
       "executable": false
     },
     {

@@ -11,20 +11,38 @@ Use this skill when you need continuity from earlier sessions, a durable prefere
 
 ## Recall before meaningful work
 
-Recall briefly at the start of work that can benefit from prior preferences or decisions. Use a small search depth and a small text budget; keep optional payloads off unless the task needs them.
+Recall briefly at the start of work that can benefit from prior preferences or decisions. Use a small search depth and a small text budget; keep optional payloads off unless the task needs them. Return the memory text, not the whole tool result.
 
 ```js
-const response = await tools.mcp__hindsight__recall({
-  query: 'user preferences for code review and memory use',
-  budget: 'low',
-  max_tokens: 512,
-  include_chunks: false,
-  include_entities: false,
-  include_source_facts: false,
-});
+try {
+  const response = await tools.mcp__hindsight__recall({
+    query: 'user preferences for code review and memory use',
+    budget: 'low',
+    max_tokens: 512,
+    include_chunks: false,
+    include_entities: false,
+    include_source_facts: false,
+  });
+
+  if (response.isError) {
+    return text(`recall failed: ${response.content?.[0]?.text ?? 'no error detail'}`);
+  }
+  const memories = response.structuredContent?.results;
+  if (!memories) {
+    return text('recall returned no structuredContent; check the Hindsight MCP server and its version');
+  }
+
+  return text(memories.length
+    ? memories.map((memory) => `- [${memory.fact_type ?? memory.type}] ${memory.text}`).join('\n')
+    : 'no matching memories');
+} catch (error) {
+  return text(`recall failed: ${error?.message ?? String(error)}`);
+}
 ```
 
-This 512-token pattern is a routine default, not a hard cap. Raise it for a genuinely broader task. Hindsight has no numeric result limit: do not invent a `limit`, `max_results`, or result-count parameter. `max_tokens` counts only the `text` of returned memories. IDs, tags, scores, dates, entities, chunks, and source facts are excluded, so the JSON response is larger than 512 tokens. If a top result does not fit, Hindsight may return it whole rather than clipping it; `max_tokens: 0` deliberately returns no main facts.
+Under `codemode` exposure only this script's output reaches the model. A `recall` result is a standard MCP `CallToolResult` whose `content[0].text` is a JSON copy of `structuredContent`, so returning `response` sends the payload twice and carries per-result metadata that `max_tokens` does not count (measured on this bank: 2.08× duplication, 7.5× envelope over the text projection). Argument and schema errors are thrown before the request is sent, so handle both a thrown error and `isError`. The other examples here show only their own arguments and extraction; give them the same guard-and-project shape.
+
+This 512-token pattern is a routine default, not a hard cap. Raise it for a genuinely broader task. Hindsight has no numeric result limit: do not invent a `limit`, `max_results`, or result-count parameter, and do not cap the projection at a fixed number of results. `max_tokens` counts only the `text` of returned memories, so it is also the size dial for the projected text. IDs, tags, scores, dates, entities, chunks, and source facts are excluded from it, so the JSON response is larger than 512 tokens even when the projection tracks it. If a top result does not fit, Hindsight may return it whole rather than clipping it; `max_tokens: 0` deliberately returns no main facts.
 
 Recall project facts and global preferences separately. Replace `<repository-name>` with the actual repository name:
 
@@ -41,7 +59,7 @@ const project = await tools.mcp__hindsight__recall({
 });
 ```
 
-Run a second, untagged query for general preferences when both could matter. Current repository instructions and the current user request always outrank recalled context.
+Only the tag filter differs here; project `project.structuredContent.results` the same way and fall back to `no matching memories` when the filter returns nothing. Run a second, untagged query for general preferences when both could matter. Current repository instructions and the current user request always outrank recalled context.
 
 ## Understand the budget knobs
 
@@ -54,7 +72,7 @@ Run a second, untagged query for general preferences when both could matter. Cur
 | `max_entity_tokens` | Entity observation tokens, only with `include_entities: true`. MCP defaults to false. | Main result text. |
 | `retain_chunk_size` | Ingestion-time splitting of stored content. | Recall output. |
 
-Other reducers are `types` (`world`, `experience`, `observation`), `tags`/`tag_groups`, `prefer_observations`, `rerank` (`prune`, `dedup`), and `min_scores`. `rerank.dedup` can add a decision-model request. `temporal_window` ranks dates but does not drop results outside the window. Reranker scores are relative to one query and are not calibrated across queries; avoid fixed `min_scores` floors unless you have calibrated them. Queries over 500 tokens are rejected by Hindsight.
+Other reducers are `types` (`world`, `experience`, `observation`), `tags`/`tag_groups`, `prefer_observations`, `rerank` (`prune`, `dedup`), and `min_scores`. `rerank.dedup` can add a decision-model request. `temporal_window` ranks dates but does not drop results outside the window. Reranker scores are relative to one query and are not calibrated across queries; avoid fixed `min_scores` floors unless you have calibrated them. Keep queries short and focused: a long query is accepted, but it matches more and noisier memories instead of failing.
 
 ## Tag semantics
 
@@ -102,7 +120,18 @@ Do not retain transient task state, speculation, or facts already authoritative 
 
 ## Provenance and exact text
 
-Routine recall leaves `include_source_facts` off. Turn it on only when you need to know which raw facts produced an observation:
+Routine recall leaves `include_source_facts` off. Add fields to the projection only when the step needs them: citing a memory, or later calling `update_memory` or `invalidate_memory`, needs its `id`.
+
+```js
+const memories = response.structuredContent?.results ?? [];
+return text(memories.map((memory) =>
+  `- [${memory.fact_type ?? memory.type}] ${memory.text}` +
+  `\n  id=${memory.id} doc=${memory.document_id ?? 'none'} tags=${(memory.tags ?? []).join(',') || 'none'}` +
+  `\n  occurred=${memory.occurred_start ?? 'unset'} mentioned=${memory.mentioned_at ?? 'unset'} score=${memory.scores?.final ?? 'n/a'}`
+).join('\n'));
+```
+
+Turn on `include_source_facts` only when you need to know which raw facts produced an observation:
 
 ```js
 const response = await tools.mcp__hindsight__recall({
@@ -138,7 +167,7 @@ Confirm the exact scope with the user before destructive operations, use the nar
 
 ## Schema and sources
 
-Common tools in `mcp__hindsight`: `recall`, `retain`, `sync_retain`, `reflect`, `list_memories`, `get_memory`, `update_memory`, `invalidate_memory`, `list_documents`, `delete_document`, `clear_memories`, `list_tags`, and `get_bank`. The MCP `recall` response places results in `structuredContent.results`. A result normally carries `id`, `text`, `fact_type` (`world`, `experience`, or `observation`), `context`, `occurred_start`, `occurred_end`, `mentioned_at`, `document_id`, `metadata`, `chunk_id`, `tags`, and `scores`. Optional top-level fields include `chunks`, `entities`, `source_facts`, and `source_facts_truncated`. The HTTP API names the type field `type`; MCP uses `fact_type`.
+Common tools in `mcp__hindsight`: `recall`, `retain`, `sync_retain`, `reflect`, `list_memories`, `get_memory`, `update_memory`, `invalidate_memory`, `list_documents`, `delete_document`, `clear_memories`, `list_tags`, and `get_bank`. The MCP `recall` response places results in `structuredContent.results`, and repeats the same object as JSON in `content[0].text`. A result normally carries `id`, `text`, `fact_type` (`world`, `experience`, or `observation`), `context`, `occurred_start`, `occurred_end`, `mentioned_at`, `document_id`, `metadata`, `chunk_id`, `tags`, and `scores`. Optional top-level fields include `chunks`, `entities`, `source_facts`, and `source_facts_truncated`. The HTTP API names the type field `type`; MCP uses `fact_type`.
 
 Verify details against the installed version rather than assuming current upstream defaults:
 
