@@ -33,7 +33,7 @@ function advisoryText(candidate) {
     return [
         `Advisory only: ${candidate.taskId} is completed, but its linked worker ${candidate.terminalId} is still open.`,
         `Verify the result first. If a real follow-up needs this worker, return ${candidate.taskId} to blocked with dependentOn="another-agent" and a specific blockedReason.`,
-        "If none remains, send /close to that worker with AgentSend, read its improvements.md record, import measured timing, then AgentClose with the linked terminalId and monitorId.",
+        "If none remains, use TaskWorkerClose to request and verify /close, import measured timing, then AgentClose with the linked terminalId and monitorId. If the worker is confirmed absent, use TaskCloseoutFinalize and record that /close was not run.",
         "No worker action was taken. A worker status or signal is not acceptance.",
     ].join("\n");
 }

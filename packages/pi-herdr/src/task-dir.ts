@@ -26,7 +26,7 @@ export function validateTaskDir(request: { cwd: string; sessionId: string; workI
   const directory = resolve(cwd, request.taskDir);
   const relativePath = relative(varRoot, directory);
   const segments = relativePath.split(sep);
-  if (!relativePath || relativePath.startsWith(`..${sep}`) || isAbsolute(relativePath)
+  if (!relativePath || relativePath === ".." || relativePath.startsWith(`..${sep}`) || isAbsolute(relativePath)
     || segments.length < 3 || segments.at(-3) !== sessionId || segments.at(-2) !== workId || segments.at(-1) !== taskId) {
     throw new Error("taskDir must be the canonical directory for this session/work/task below the repository's var/ tree.");
   }
@@ -46,6 +46,10 @@ export function deriveTaskDir(request: TaskDirRequest): string {
   if (parentTaskDir === undefined) return resolve(varRoot, sessionId, workId, taskId);
 
   const base = resolve(cwd, parentTaskDir);
+  const relativeBase = relative(varRoot, base);
+  if (!relativeBase || relativeBase === ".." || relativeBase.startsWith(`..${sep}`) || isAbsolute(relativeBase)) {
+    throw new Error("parentTaskDir must remain below this worktree's var/ directory.");
+  }
   const baseSessionId = basename(dirname(dirname(base)));
   const baseWorkId = basename(dirname(base));
   const baseTaskId = basename(base);

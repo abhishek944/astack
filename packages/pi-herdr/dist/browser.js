@@ -602,9 +602,16 @@ export async function prepareBrowserMode(input) {
 }
 export async function recordBrowserTerminal(taskDir, terminalId) {
     const path = manifestPath(taskDir);
+    await assertNoSymlinkComponents(path);
     const manifest = await readManifest(path);
-    if (!manifest || manifest.terminalId !== undefined)
+    if (!manifest)
         return;
+    assertOwnedManifest(taskDir, manifest);
+    if (manifest.terminalId !== undefined) {
+        if (manifest.terminalId !== terminalId)
+            throw new Error("The browser manifest is already bound to a different terminal.");
+        return;
+    }
     manifest.terminalId = terminalId;
     await writeManifest(manifest);
 }

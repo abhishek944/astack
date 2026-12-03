@@ -8,11 +8,15 @@ export interface TimingInspection {
   workerSessionId: string | null;
 }
 export interface DelegationAPI {
-  prepare(ctx: ExtensionContext, input: Assignment & { taskDir: string }): Promise<{ reportPath: string }>;
+  prepare(ctx: ExtensionContext, input: Assignment & { taskDir: string; reportRoot?: string }): Promise<{ reportPath: string }>;
   /** Optional in bridge version 1; AgentResume requires it before registering timing. */
   inspect?(ctx: ExtensionContext, input: Assignment & { taskDir: string; reportPath: string }): Promise<TimingInspection>;
   attach(ctx: ExtensionContext, input: Assignment & { terminalId: string; monitorId: string; reportPath: string }): void;
   detach(ctx: ExtensionContext, input: { terminalId: string }): void;
+  /** Available when pi-tasks supports persisted worktree assignments. */
+  bindWorktree?(ctx: ExtensionContext, input: Assignment & { worktree: string }): void;
+  getWorktree?(ctx: ExtensionContext, input: Assignment): string | undefined;
+  discardUnstarted?(ctx: ExtensionContext, input: Assignment & { reportPath: string }): Promise<void>;
 }
 
 export function delegationAPI(pi: ExtensionAPI): DelegationAPI {

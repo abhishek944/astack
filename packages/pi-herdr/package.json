@@ -16,6 +16,7 @@
   ],
   "files": [
     "dist/",
+    "herdr/",
     "assets/browser-extension/",
     "skills/herdr/",
     "skills/model-routing-policy/",
