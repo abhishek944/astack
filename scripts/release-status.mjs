@@ -29,6 +29,7 @@ const allowedPackages = new Set([
   "pi-review",
   "pi-routing",
   "pi-schedulers",
+  "pi-stats",
   "pi-tasks",
   "pi-visuals",
   "pi-web-access",
