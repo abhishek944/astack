@@ -192,7 +192,7 @@ export function parseGeminiEmbeddingResponse(args: {
   response: unknown;
   space: EmbeddingSpace;
   maxInputTokens: number;
-  preparedInputTokens: number;
+  preparedInputTokens: number | null;
 }): ProviderBatchResult {
   if (!Value.Check(geminiEmbeddingResponseSchema, args.response))
     throw new EmbeddingsError('provider-response-invalid', {
@@ -204,10 +204,14 @@ export function parseGeminiEmbeddingResponse(args: {
     providerReportedInputTokens: promptTokens,
     preparedInputTokens: args.preparedInputTokens,
   };
-  if (promptTokens !== args.preparedInputTokens)
-    throw new EmbeddingsError('provider-response-mismatch', { knownUsage });
-  if (promptTokens > args.maxInputTokens)
-    throw new EmbeddingsError('input-too-long', { knownUsage });
+  // Both count checks need an exact preflight count; without one the provider's count is reported
+  // as-is and the vector is accepted.
+  if (args.preparedInputTokens !== null) {
+    if (promptTokens !== args.preparedInputTokens)
+      throw new EmbeddingsError('provider-response-mismatch', { knownUsage });
+    if (promptTokens > args.maxInputTokens)
+      throw new EmbeddingsError('input-too-long', { knownUsage });
+  }
   let vector: number[];
   try {
     vector = normalizeVector(parsed.embedding.values, dimensionsOf(args.space));
@@ -228,22 +232,25 @@ export function parseGeminiEmbeddingResponse(args: {
   };
 }
 
-/** Vertex's explicit truncation flag is checked in addition to the exact preflight token count. */
-export function parseVertexEmbeddingResponse(
-  args: Parameters<typeof parseGeminiEmbeddingResponse>[0]
-): ProviderBatchResult {
+/**
+ * Vertex returns a vector plus an optional truncation flag and offers no token counting for embedding
+ * models. The prepared text is therefore sent unmeasured: a truncated vector is returned rather than
+ * refused, and only a malformed response or an invalid vector fails closed.
+ */
+export function parseVertexEmbeddingResponse(args: {
+  response: unknown;
+  space: EmbeddingSpace;
+  /** Documented model window, unused while there is no preflight count to compare against. */
+  documentedInputWindowTokens: number;
+}): ProviderBatchResult {
   if (!Value.Check(vertexEmbeddingResponseSchema, args.response))
-    throw new EmbeddingsError('provider-response-invalid', {
-      knownUsage: { preparedInputTokens: args.preparedInputTokens },
-    });
-  if (args.response.truncated === true)
-    throw new EmbeddingsError('input-too-long', {
-      knownUsage: {
-        providerReportedInputTokens: args.response.usageMetadata.promptTokenCount,
-        preparedInputTokens: args.preparedInputTokens,
-      },
-    });
-  return parseGeminiEmbeddingResponse(args);
+    throw new EmbeddingsError('provider-response-invalid', { knownUsage: { preparedInputTokens: null } });
+  return parseGeminiEmbeddingResponse({
+    response: args.response,
+    space: args.space,
+    maxInputTokens: args.documentedInputWindowTokens,
+    preparedInputTokens: null,
+  });
 }
 
 /** Cloudflare Workers AI `/ai/run` wraps ordered vectors without usage in the REST API envelope. */

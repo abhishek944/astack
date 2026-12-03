@@ -3,7 +3,7 @@ import { GdchClient, GoogleAuth, JWT } from 'google-auth-library';
 import { EmbeddingsError } from './errors.js';
 import { headerValueIsSafe, requestJson } from './provider-http.js';
 import type { EmbeddingsProvider, PreparedInput, ProviderBatchResult } from './provider-types.js';
-import { parseGeminiCountTokensResponse, parseVertexEmbeddingResponse } from './response.js';
+import { parseVertexEmbeddingResponse } from './response.js';
 import {
   EMBEDDING_FORMAT_VERSION,
   EMBEDDING_NORMALIZATION_VERSION,
@@ -14,9 +14,10 @@ import {
 } from './schemas.js';
 
 type VertexSettings = NonNullable<NonNullable<EmbeddingSettings['providers']>['vertex']>;
-// Gemini Embedding 2 shares an 8192-token window across modalities; excess input is silently truncated.
-// https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/embeddings/get-multimodal-embeddings
-const MAX_INPUT_TOKENS = 8192;
+// Gemini Embedding 2 shares an 8192-token window across modalities. Vertex exposes no token counting
+// for embedding models, so this route cannot preflight the window: the provider silently truncates
+// longer input and the resulting vector is returned as-is with the count it reports.
+const DOCUMENTED_INPUT_WINDOW_TOKENS = 8192;
 
 export const vertexEmbeddingSpace = (config: VertexSettings): EmbeddingSpace => Object.freeze({
   provider: 'vertex',
@@ -82,7 +83,6 @@ export class VertexProvider implements EmbeddingsProvider {
   /** True when settings name the credential file, so a private-key service account is intended. */
   readonly #explicitCredentialFile: boolean;
   readonly #url: URL;
-  readonly #countUrl: URL;
 
   constructor(config: VertexSettings) {
     this.#config = config;
@@ -92,7 +92,6 @@ export class VertexProvider implements EmbeddingsProvider {
       : `https://aiplatform.${config.location}.rep.googleapis.com`;
     const resource = `/v1/projects/${encodeURIComponent(config.project)}/locations/${config.location}/publishers/google/models/${this.model}`;
     this.#url = new URL(`${resource}:embedContent`, origin);
-    this.#countUrl = new URL(`${resource}:countTokens`, origin);
     // An explicit project also prevents ADC discovery from invoking gcloud to infer one.
     // A configured file is read here, validated, and handed to the SDK as in-memory credentials;
     // the deprecated keyFilename option is deliberately not used.
@@ -146,22 +145,19 @@ export class VertexProvider implements EmbeddingsProvider {
   }
 
   async prepare(text: string, signal: AbortSignal): Promise<PreparedInput> {
-    const prepared = GEMINI_TASK_PREFIXES[this.#config.taskFormat] + text;
-    const response = await requestJson({
-      url: this.#countUrl,
-      signal,
-      headers: await this.#headers(this.#countUrl, signal),
-      body: { contents: [{ role: 'user', parts: [{ text: prepared }] }] },
-    });
-    const tokenCount = parseGeminiCountTokensResponse(response);
-    if (tokenCount > MAX_INPUT_TOKENS)
-      throw new EmbeddingsError('input-too-long', { knownUsage: { preparedInputTokens: tokenCount } });
-    return { kind: 'text', text: prepared, tokenCount };
+    // No countTokens preflight: Vertex refuses it for embedding models. The prepared text is sent
+    // directly and the provider's own prompt count from the embed response is reported instead.
+    signal.throwIfAborted();
+    return {
+      kind: 'text',
+      text: GEMINI_TASK_PREFIXES[this.#config.taskFormat] + text,
+      tokenCount: null,
+    };
   }
 
   async embed(inputs: readonly PreparedInput[], signal: AbortSignal): Promise<ProviderBatchResult> {
     const input = inputs[0];
-    if (inputs.length !== 1 || input?.kind !== 'text' || input.tokenCount === null)
+    if (inputs.length !== 1 || input?.kind !== 'text')
       throw new EmbeddingsError('provider-response-invalid');
     const response = await requestJson({
       url: this.#url,
@@ -175,8 +171,7 @@ export class VertexProvider implements EmbeddingsProvider {
     return parseVertexEmbeddingResponse({
       response,
       space: this.space,
-      maxInputTokens: MAX_INPUT_TOKENS,
-      preparedInputTokens: input.tokenCount,
+      documentedInputWindowTokens: DOCUMENTED_INPUT_WINDOW_TOKENS,
     });
   }
 
