@@ -6,7 +6,7 @@ license: MIT
 
 # Close retrospective
 
-Run this when the coordinator asks for it, normally by sending `/close` after it has verified your result and decided you need nothing further. A close request that arrives after your assignment report supersedes an earlier assignment line that withheld the retrospective. It records what this session learned so later runs are faster and cleaner. It changes nothing.
+Run this when the coordinator asks for it, normally after it has verified your result and decided you need nothing further. It uses `TaskWorkerClose` to request and verify `/close`; no separate human closeout approval is required. A close request that arrives after your assignment report supersedes an earlier assignment line that withheld the retrospective. It records what this session learned so later runs are faster and cleaner. It changes nothing.
 
 ## Record location
 
