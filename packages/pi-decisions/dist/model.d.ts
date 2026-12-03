@@ -44,6 +44,13 @@ export interface State {
     revision: string;
     backend: Backend;
     question: Question;
+    /** Linked Pi task IDs this decision blocks; naming them makes one answer reconcile all. */
+    taskIds?: string[];
+    /** A supported terminal disposition for a question that is no longer needed. */
+    withdrawn?: {
+        at: string;
+        reason: string;
+    };
     responsePath: string;
     statePath: string;
     bundleDir: string;
@@ -89,6 +96,7 @@ export interface Answer {
 export declare function object(value: unknown, name?: string): Record<string, unknown>;
 export declare function string(value: unknown, name: string): string;
 export declare function hash(bytes: string | Buffer): string;
+export declare function deliveryIdentity(state: State): string;
 export declare function inside(root: string, file: string): boolean;
 export declare function absoluteFile(input: string): Promise<string>;
 export type StorageLayout = "active" | "legacy";

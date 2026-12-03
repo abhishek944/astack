@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import {
 	mkdir,
 	readFile,
@@ -43,6 +43,10 @@ export interface State {
 	revision: string;
 	backend: Backend;
 	question: Question;
+	/** Linked Pi task IDs this decision blocks; naming them makes one answer reconcile all. */
+	taskIds?: string[];
+	/** A supported terminal disposition for a question that is no longer needed. */
+	withdrawn?: { at: string; reason: string };
 	responsePath: string;
 	statePath: string;
 	bundleDir: string;
@@ -94,6 +98,21 @@ export function string(value: unknown, name: string): string {
 }
 export function hash(bytes: string | Buffer): string {
 	return createHash("sha256").update(bytes).digest("hex");
+}
+export function deliveryIdentity(state: State): string {
+	if (typeof state.capability !== "string" || !state.capability)
+		throw new Error("Local delivery capability is missing");
+	return createHmac("sha256", state.capability)
+		.update(
+			JSON.stringify([
+				state.cwd,
+				state.sessionId,
+				state.questionId,
+				state.revision,
+				state.statePath,
+			]),
+		)
+		.digest("hex");
 }
 export function inside(root: string, file: string): boolean {
 	const relative = path.relative(root, file);
@@ -229,7 +248,18 @@ function assertOwnership(
 		!["local", "here.now"].includes(state.backend) ||
 		!["single", "multiple", "review"].includes(state.question.mode) ||
 		state.question.questionId !== state.questionId ||
-		state.sessionId !== sessionId
+		state.sessionId !== sessionId ||
+		(state.taskIds !== undefined &&
+			(!Array.isArray(state.taskIds) ||
+				!state.taskIds.length ||
+				new Set(state.taskIds).size !== state.taskIds.length ||
+				state.taskIds.some((id) => !/^T[1-9][0-9]*$/.test(id)))) ||
+		(state.withdrawn !== undefined &&
+			(!state.withdrawn ||
+				typeof state.withdrawn.at !== "string" ||
+				!state.withdrawn.at.trim() ||
+				typeof state.withdrawn.reason !== "string" ||
+				!state.withdrawn.reason.trim()))
 	)
 		throw new Error("State paths/backend are not owned by this question");
 }

@@ -4,7 +4,7 @@ import {
 	type ServerResponse,
 } from "node:http";
 import { archive, publicAsset } from "./core.js";
-import { loadState, save } from "./model.js";
+import { deliveryIdentity, loadState, save } from "./model.js";
 
 export async function serve(file: string, signal?: AbortSignal): Promise<void> {
 	const state = await loadState(file);
@@ -69,7 +69,7 @@ export async function serve(file: string, signal?: AbortSignal): Promise<void> {
 					return;
 				}
 				if (url.pathname === "/health") {
-					send(200, state.revision);
+					send(200, deliveryIdentity(state));
 					return;
 				}
 				const name =
@@ -141,27 +141,37 @@ export async function serve(file: string, signal?: AbortSignal): Promise<void> {
 		},
 	);
 	// This process owns only this assigned loopback socket, never a directory server root.
-	await new Promise<void>((resolve, reject) => {
-		server.once("error", reject);
-		server.listen(0, "127.0.0.1", () => {
-			server.off("error", reject);
-			resolve();
-		});
-	});
-	const address = server.address();
-	if (!address || typeof address === "string")
-		throw new Error("Missing local server address");
-	origin = `http://127.0.0.1:${address.port}`;
-	state.url = `${origin}/`;
-	state.status = "ready";
-	await save(state.statePath, state);
-	process.send?.({ ready: true });
 	const stop = () => server.close();
-	if (signal?.aborted) server.close();
-	else signal?.addEventListener("abort", stop, { once: true });
-	await new Promise<void>((resolve, reject) => {
-		server.once("close", resolve);
-		server.once("error", reject);
-	});
-	signal?.removeEventListener("abort", stop);
+	try {
+		signal?.throwIfAborted();
+		await new Promise<void>((resolve, reject) => {
+			server.once("error", reject);
+			server.listen(0, "127.0.0.1", () => {
+				server.off("error", reject);
+				resolve();
+			});
+		});
+		if (signal?.aborted) throw signal.reason;
+		signal?.addEventListener("abort", stop, { once: true });
+		const address = server.address();
+		if (!address || typeof address === "string")
+			throw new Error("Missing local server address");
+		origin = `http://127.0.0.1:${address.port}`;
+		state.url = `${origin}/`;
+		state.status = "ready";
+		await save(state.statePath, state);
+		signal?.throwIfAborted();
+		const closed = new Promise<void>((resolve, reject) => {
+			server.once("close", resolve);
+			server.once("error", reject);
+		});
+		process.send?.({ ready: true });
+		await closed;
+	} finally {
+		signal?.removeEventListener("abort", stop);
+		server.closeAllConnections();
+		if (server.listening) {
+			await new Promise<void>((resolve) => server.close(() => resolve()));
+		}
+	}
 }
