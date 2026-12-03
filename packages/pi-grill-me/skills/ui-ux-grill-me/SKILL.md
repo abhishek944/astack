@@ -201,7 +201,7 @@ Call `SubmitQuestion` directly:
 
 The short example illustrates the input shape; include the full variant set required by this skill's quality bar. The example text is structural, not final wording: the page itself must carry the comparable task scenario, not only a design axis such as "Compare the hierarchy and navigation". The tool accepts only direct question/content fields. It does not receive directories, options files, domain contracts, source provenance or delivery overrides. Media paths are absolute and need not be inside runtime storage. Local/hosted routing follows user configuration internally.
 
-General and option content use shared ordered text, image, video and Mermaid blocks. Text blocks render Markdown: headings, lists, links, inline and fenced code, and GFM pipe tables. Raw HTML is escaped, image syntax is ignored, and link targets must be http(s) or mailto. Images require `alt`; captions are optional. The tool owns the fixed layout and its media/expansion controls.
+General and option content use shared ordered text, image, video and Mermaid blocks. Text blocks render Markdown: headings, lists, links, inline and fenced code, and GFM pipe tables. Raw HTML is escaped, Markdown image syntax shows only its alt text, and link targets must be http(s) or mailto. Images require `alt`; captions are optional. The tool owns the fixed layout and its media/expansion controls.
 
 Submission returns the URL, `responsePath` and `statePath`; record the actual response path rather than assuming a filename under the owner directory. If either tool is unavailable, report the installation/reload blocker rather than starting another interface or server.
 
