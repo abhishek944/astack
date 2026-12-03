@@ -46,9 +46,15 @@ export async function prepareInput(
   if (route.api === "perplexity-decisions" && params.mode === "web_grounding" && questionCount > 100)
     throw new ClassifierError("input", "Perplexity web grounding accepts at most 100 questions.");
   const openRouter = route.api === "openrouter-decisions" ? openRouterDecisionCapabilities(route.model) : undefined;
+  const liquid = route.api === "liquid-system-one";
   const imageCount = (params.images?.length ?? 0) + memoryImages.length;
   if (imageCount && !route.images)
     throw new ClassifierError("capability", "The selected model does not support images, or experimental Jev images are disabled.");
+  // Liquid documents exactly one image for box and boxes questions; other routes do not publish that rule.
+  const liquidLocationRead = liquid &&
+    Object.values(params.questions).some((question) => question.type === "box" || question.type === "boxes");
+  if (liquidLocationRead && imageCount !== 1)
+    throw new ClassifierError("input", "Liquid box and boxes questions require exactly one image per request; " + imageCount + " supplied. Send one image or split the reads across requests.");
   if (hasBox(params.questions) && (!route.box || !imageCount))
     throw new ClassifierError("capability", "box requires an enabled Jev 1.14 model, experimentalImages/experimentalBox and an image.");
   if (params.mode === "web_grounding" && route.api !== "perplexity-decisions")
@@ -115,7 +121,6 @@ export async function prepareInput(
   }
   const clef = route.api === "cloudflare-system-one" && route.images;
   const tightImages = clef || route.api === "subq-system-one";
-  const liquid = route.api === "liquid-system-one";
   if (imageCount > route.limits.maxImages)
     throw new ClassifierError("input", "The selected route accepts at most " + route.limits.maxImages + " images in this package.");
   const flexibleReferences = openRouter?.flexibleImagePlacement === true;
