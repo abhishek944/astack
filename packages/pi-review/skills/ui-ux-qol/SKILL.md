@@ -42,7 +42,7 @@ Write one candidate per pass and one decision branch per candidate. If no candid
 
 ## Persisted deduplication
 
-Use the ledger contract in [state and loops](references/state-and-loops.md). Before proposing anything, read `var/pi-review/ui-ux-qol/state.json` in the target repository. Compare the stable candidate ID and evidence fingerprint. Never re-present a proposed, accepted, deferred, rejected, or implemented candidate. If the source or evidence materially changes, record a new candidate ID rather than silently reinterpreting an old decision.
+Use the ledger contract in [state and loops](references/state-and-loops.md). Before proposing anything, read `var/pi-review/ui-ux-qol/state.json` in the target repository. Compare the recorded surface, control, axis and evidence against existing candidates, including legacy entries. Never re-present a proposed, accepted, deferred, rejected, or implemented candidate. If the source or evidence materially changes, record a new candidate ID rather than silently reinterpreting an old decision.
 
 The ledger stores IDs, status, evidence references, and timestamps only. It never stores screenshots, private data, credentials, tokens, or raw transcripts. If the ledger is missing, create it; if it is malformed, stop with `BLOCKED` and report the exact path instead of overwriting it.
 

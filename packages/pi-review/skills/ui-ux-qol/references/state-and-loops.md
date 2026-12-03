@@ -22,7 +22,7 @@ The ledger is a JSON object keyed by target key. Keep only non-sensitive data:
       "candidates": {
         "<candidateId>": {
           "axis": "one design or interaction axis",
-          "evidenceFingerprint": "sha256 of the evidence set and source state",
+          "control": "stable control or surface description",
           "evidencePath": "owner task directory relative path",
           "status": "observed | proposed | accepted | deferred | rejected | implemented | obsolete",
           "questionId": "pi-decisions question id, when proposed",
@@ -37,7 +37,7 @@ The ledger is a JSON object keyed by target key. Keep only non-sensitive data:
 }
 ```
 
-`targetKey` is a stable hash of repository identity plus route or window, target surface, and the supported theme/viewport class used for comparison. `candidateId` is a stable hash of `targetKey`, control or surface element, one primary axis, and the evidence fingerprint. Use a hash only to make the key stable; the readable fields explain the candidate.
+Use readable stable identifiers for `targetKey` and `candidateId`, reflecting the repository, route or window, surface, supported theme/viewport, control and axis. Compare actual recorded evidence and source state to decide whether a material change warrants a new candidate. Keep existing ledger entries and consult their evidence paths when matching; do not silently rewrite their history.
 
 Status rules:
 

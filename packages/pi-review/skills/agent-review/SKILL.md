@@ -8,7 +8,7 @@ compatibility: Requires a Git repository and support for independent reviewers.
 
 Review changes without editing them. Depth follows the concrete consequences of a mistake, the actual risk, and the remaining uncertainty, not a fixed checklist, file count, or change size. Use independent review when the user requests or requires it, when a higher-priority control requires an owner separate from the implementer, or when consequential uncertainty warrants a second owner. Otherwise the implementer's direct focused verification is sufficient; do not add an independent reviewer by default.
 
-Scope the review to the actual changed behavior and its affected boundaries. Review at coherent milestones rather than after every intermediate step. Group related findings into one report and require evidence for the exact scenario each finding claims to cover; distinguish blocking defects from optional hardening and out-of-scope suggestions. After narrow fixes, return accepted findings to the same reviewer for a correction-only recheck of those findings and directly affected code instead of repeating a broad review. Reopen a resolved finding only when the correction invalidates the evidence that resolved it. Security-sensitive changes still need independent review by an owner separate from the implementer; a milestone review, implementer self-check or coordinator inspection does not replace it.
+Review the actual diff and scope the review to the changed behavior and its affected boundaries. Re-review material changes made after review; a narrow correction needs only the directly affected scope. Review at coherent milestones rather than after every intermediate step. Group related findings into one report and require evidence for the exact scenario each finding claims to cover; distinguish blocking defects from optional hardening and out-of-scope suggestions. After narrow fixes, return accepted findings to the same reviewer for a correction-only recheck of those findings and directly affected code instead of repeating a broad review. Reopen a resolved finding only when the correction invalidates the evidence that resolved it. Security-sensitive changes still need independent review by an owner separate from the implementer; a milestone review, implementer self-check or coordinator inspection does not replace it.
 
 Before replying to the user, follow the global `talk-human` skill.
 
@@ -55,7 +55,7 @@ Follow the global `implement` skill for canonical task ownership. Retain reports
 <taskDir>/summary.md
 ```
 
-A single `summary.md` is normally enough. Use separate lens reports only when distinct specialist reviews justify them. Do not create launch logs, state files, checksums, or machine-only evidence.
+Use the task record or direct handoff for a concise review when it preserves the needed findings and evidence; write `summary.md` only when a retained report helps or is requested. Use separate lens reports only when distinct specialist reviews justify them. Do not create launch logs, state files, or machine-only evidence.
 
 ## Final response
 
