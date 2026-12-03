@@ -1,0 +1,21 @@
+import type { TimePreset, TimeRange } from "./types.js";
+export declare const UNKNOWN = "unknown";
+export declare const DAY_MS = 86400000;
+export declare function clean(value: unknown): string;
+export declare function trimmed(value: unknown): string | undefined;
+export declare function isDisabled(value: string | undefined): boolean;
+export declare function makeEventId(input: {
+    namespace: string;
+    userId: string;
+    identitySource: string;
+    sourceId: string;
+    sessionId: string;
+    entryId: string;
+}): string;
+export declare function utcDayStart(ms: number): number;
+export declare function resolveTimeRange(preset: TimePreset, now?: number): TimeRange;
+export declare function parsePreset(value: unknown): TimePreset | undefined;
+export declare function formatMoney(amount: number): string;
+export declare function formatTokens(amount: number): string;
+export declare function utcDayLabel(startMs: number): string;
+export declare function safeDiagnosticMessage(error: unknown): string;

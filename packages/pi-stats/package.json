@@ -1,0 +1,72 @@
+{
+  "name": "@abhishek944/pi-stats",
+  "version": "0.1.0",
+  "description": "Generic Pi usage statistics extension and library with SQLite/PostgreSQL storage and a native Herdr Stats page.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "keywords": [
+    "pi-package",
+    "pi",
+    "pi-extension",
+    "statistics",
+    "usage",
+    "sqlite",
+    "postgres",
+    "herdr"
+  ],
+  "files": [
+    "bin/",
+    "dist/",
+    "herdr/",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "bin": {
+    "pi-stats": "./bin/pi-stats.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*"
+  },
+  "dependencies": {
+    "pg": "8.16.3"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.4.13",
+    "@earendil-works/pi-coding-agent": "1.4.0",
+    "@types/node": "^26.1.2",
+    "@types/pg": "^8.15.5",
+    "typescript": "^7.0.2"
+  },
+  "scripts": {
+    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
+    "build": "npm run clean && tsc",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check src/",
+    "check": "npm pack --dry-run"
+  },
+  "pi": {
+    "extensions": [
+      "./dist/extension.js"
+    ]
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/abhishek944/astack.git",
+    "directory": "packages/pi-stats"
+  }
+}
