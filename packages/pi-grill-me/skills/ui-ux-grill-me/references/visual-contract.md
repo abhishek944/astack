@@ -13,7 +13,7 @@ For every resolved visual branch, preserve:
   the visual choices carried from it into the selected candidate;
 - the viewport size and relevant interaction state;
 - the unchanged validated answer copied to `response-B<n>.json`, its original returned `responsePath`, and skill-owned `selection-B<n>.json` containing the trusted provenance join and the user's rationale;
-- the parent `dag.md` and aggregate `visual-decision-tree.md`, including verified level gates, qualified branch IDs and the parent Grill Me task directory;
+- the aggregate `visual-decision-tree.md` and any parent `dag.md` used, including reconciled dependencies, qualified branch IDs and the parent Grill Me task directory;
 - each owner task directory's local tree and original screenshot, source and selection paths (do not flatten or rename colliding B<n> files; hand off exact paths rather than reconstructing them from labels).
 
 The selected screenshot is authoritative for visible hierarchy, placement, spacing,
@@ -24,7 +24,7 @@ details) may differ as long as the visible contract and behavior are preserved.
 
 ## Multiple selections
 
-With `mode: "multiple"`, preserve the validated answer’s `selectedIds`, `selectedLabels`, and `response`, plus every `visualContracts` entry constructed by this skill from its private variant mapping. The tool does not generate contracts or scalar-answer aliases. Each skill-owned contract retains screenshot, source, source artifact/hash and shared comparison constraints. Several selections are not comments-only rejection.
+With `mode: "multiple"`, preserve the validated answer’s `selectedIds`, `selectedLabels`, and `response`, plus every `visualContracts` entry constructed by this skill from its private variant mapping. The tool does not generate contracts or scalar-answer aliases. Each skill-owned contract retains screenshot, source, source artifact and shared comparison constraints. Several selections are not comments-only rejection.
 
 Multiple selected screenshots are not automatically one authoritative visual contract. Keep the branch open, clarify what to combine, resolve contradictions, and show a coherent combined browser-rendered candidate in a single-select follow-up for user acceptance. That accepted combined screenshot and source become authoritative; preserve original selections and user rationale as supporting evidence. Never silently pick the first selection or hand conflicting screenshots to implementation as an already resolved design.
 
@@ -63,8 +63,7 @@ Keep a private variant-ID mapping before presenting choices. `templates/example-
     "route": null
   },
   "sourceArtifact": {
-    "path": "/absolute/path/mockups/B1-variant-B.html",
-    "sha256": "<SHA256 of the source file shown>"
+    "path": "/absolute/path/mockups/B1-variant-B.html"
   }
 }
 ```

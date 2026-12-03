@@ -4,7 +4,7 @@ The conductor maintains this artifact in the owning canonical task directory: `<
 
 ## DAG template
 
-Create `dag.md` in the parent's task directory before questions. The parent owns it and the aggregate tree; each owner's canonical task directory contains its local tree and original responses.
+Use this optional template when a separate graph helps; otherwise record dependencies in the tree and task records. The parent owns any graph and the aggregate tree; each owner's canonical task directory contains its local tree and original responses.
 
 ```markdown
 # Interview DAG — <parent label>
@@ -84,7 +84,7 @@ Owner task directory: `<taskDir>`.
 ## Shared understanding checklist
 
 - [ ] Shared design/interaction foundations resolved before independent axes
-- [ ] Every level integration gate verified in dag.md
+- [ ] Dependencies reconciled before dependent questions; graph updated if used
 - [ ] Owner trees merged with qualified IDs and original screenshot/source/selection paths, copied unchanged from each owner's canonical task directory
 - [ ] Every owner answer archived and question/watcher resources accounted for; no hosted evidence deleted before archival
 - [ ] Every open branch closed or deferred
@@ -102,7 +102,7 @@ Owner task directory: `<taskDir>`.
 
 ## Traversal rules
 
-1. **Level-based between owners, depth-first within an owner** — resolve shared foundations, dispatch ready independent axes concurrently, then integrate the level before advancing.
+1. **Dependencies before dependents** — resolve shared foundations, use one owner or dispatch independent axes when useful, then reconcile decisions before advancing.
 2. **One comparison per owner** — each owner opens a separate visible browser interview, waits for feedback, and follows local children automatically. Owners call WaitForAnswer and yield while pending; the watcher resumes the owning session. Browser tabs/windows across owners may compete; task directories, question identities and mutable capture state must not.
 3. **Baseline first** — option A is the captured current baseline unless the user asks to replicate an external reference, in which case the verified reference baseline is option A and the current UI remains a comparison option when it exists.
 4. **One axis per branch** — e.g. layout OR CTA prominence, not both.
@@ -116,7 +116,7 @@ Each comparison page should include:
 - Clear `[question]` headline matching the branch
 - Exactly 6 views: current baseline, 3 standard variants, and 2 out-of-the-box variants, each with a short label and a concrete tradeoff naming the task or state where it helps or hurts. When replicating an external reference, the reference baseline takes the baseline slot and the current UI replaces one standard variant when it exists, so the set stays at six.
 - Embedded or linked visuals — **viewport PNG for every option** (required); iframe-only output is not accepted
-- Private source provenance for every option: `live-route` or `mockup-html`, source path, viewport, route and source artifact/hash when applicable; keep this outside the tool request
+- Private source provenance for every option: `live-route` or `mockup-html`, source path, viewport, route and source artifact when applicable; keep this outside the tool request
 - Expand control for every viewport image
 - Recommended variant noted in the direct `SubmitQuestion` input (`recommended` field)
 - Set required `mode: "multiple"` when compatible choices can coexist, otherwise `"single"`; record every selected variant rather than just the first

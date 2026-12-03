@@ -4,7 +4,7 @@ The conductor maintains this artifact in the owning canonical task directory: `v
 
 ## DAG template
 
-Create `dag.md` in the parent's task directory before questions. The parent owns it and the aggregate tree; each owner's canonical task directory contains its local tree and original responses.
+Use this optional template when a separate graph helps; otherwise record dependencies in the tree and task records. The parent owns any graph and the aggregate tree; each owner's canonical task directory contains its local tree and original responses.
 
 ```markdown
 # Interview DAG — <parent label>
@@ -76,7 +76,7 @@ Owner task directory: `var/<sessionId>/<workId>/<taskId>/` or the nested delegat
 
 ## Shared understanding checklist
 
-- [ ] Every level integration gate verified in dag.md
+- [ ] Dependencies reconciled before dependent questions; graph updated if used
 - [ ] Every owner tree merged with qualified IDs and original response paths, copied unchanged from each owner's canonical task directory
 - [ ] Every owner answer archived and its question/watcher resources accounted for; no hosted evidence deleted before archival
 - [ ] Every open branch closed or explicitly deferred
@@ -88,7 +88,7 @@ Owner task directory: `var/<sessionId>/<workId>/<taskId>/` or the nested delegat
 ## Traversal rules
 
 0. **Reference baseline before branches** — when the user asks to replicate a reference, ground the actual reference and complete the reference baseline first. Its verified behavior is the starting proposal. Optional improvements and required deviations are separate branches, never hidden defaults; an unverified memory of the reference is not evidence.
-1. **Level-based between owners, depth-first within an owner** — dispatch independent ready branches concurrently; resolve local parents before children and integrate the whole level before advancing.
+1. **Dependencies before dependents** — use one owner or dispatch independent ready branches when useful; resolve local parents before children and reconcile shared decisions before advancing.
 2. **One question per owner** — separate visible browser interviews may run concurrently. Each owner calls WaitForAnswer, yields while pending, records the archived browser answer on wake, and advances its own follow-ups automatically.
 3. **Ground before ask** — if the answer might live in the repository, logs, data store, runtime, or documentation, gather that evidence first; only ask the user what remains unknown. When using any independent agent, follow the parent skill's Herdr-first runtime policy.
 4. **Mark disposition** — move an accepted decision from Open → Resolved with rationale and unchanged ID. Move only a user-approved deferral to Deferred with reason/revisit conditions. A rejection stays open/rework-needed; neither it nor a deferral satisfies a required decision dependency.

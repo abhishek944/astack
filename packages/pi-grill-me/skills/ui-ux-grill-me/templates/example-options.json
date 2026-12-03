@@ -48,8 +48,7 @@
         "route": null
       },
       "sourceArtifact": {
-        "path": "/absolute/path/mockups/B1-variant-B.html",
-        "sha256": "<SHA256_OF_SOURCE_FILE>"
+        "path": "/absolute/path/mockups/B1-variant-B.html"
       }
     },
     {
@@ -65,8 +64,7 @@
         "route": null
       },
       "sourceArtifact": {
-        "path": "/absolute/path/mockups/B1-variant-C.html",
-        "sha256": "<SHA256_OF_SOURCE_FILE>"
+        "path": "/absolute/path/mockups/B1-variant-C.html"
       }
     },
     {
@@ -82,8 +80,7 @@
         "route": null
       },
       "sourceArtifact": {
-        "path": "/absolute/path/mockups/B1-variant-D.html",
-        "sha256": "<SHA256_OF_SOURCE_FILE>"
+        "path": "/absolute/path/mockups/B1-variant-D.html"
       }
     },
     {
@@ -99,8 +96,7 @@
         "route": null
       },
       "sourceArtifact": {
-        "path": "/absolute/path/mockups/B1-variant-E.html",
-        "sha256": "<SHA256_OF_SOURCE_FILE>"
+        "path": "/absolute/path/mockups/B1-variant-E.html"
       }
     },
     {
@@ -116,8 +112,7 @@
         "route": null
       },
       "sourceArtifact": {
-        "path": "/absolute/path/mockups/B1-variant-F.html",
-        "sha256": "<SHA256_OF_SOURCE_FILE>"
+        "path": "/absolute/path/mockups/B1-variant-F.html"
       }
     }
   ],

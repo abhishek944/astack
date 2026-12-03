@@ -28,7 +28,6 @@
  * }
  */
 
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -180,7 +179,6 @@ const sourceArtifacts = Object.fromEntries(
     }
     return [option.id, {
       path: path.relative(process.cwd(), found.path).split(path.sep).join("/"),
-      sha256: crypto.createHash("sha256").update(fs.readFileSync(found.path)).digest("hex"),
     }];
   }),
 );
