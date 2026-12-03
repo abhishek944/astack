@@ -50,6 +50,17 @@ The separate `REMOTE/NPM` column reports:
 
 Remote state does not change local `publishable`, but it is reported separately and makes `--strict` fail when it is `unavailable` or `check-failed`.
 
+## Version bump and pushed commit
+
+A publication builds one exact commit that already exists on the remote ref, so the bump and the push come first:
+
+1. Bump only the packages the task changed: the version in `packages/<name>/package.json` and the same version fields in that package's own `package-lock.json`, both the lockfile root and its `packages[""]` entry. Packages are independently versioned, so one package's bump never moves another's version.
+2. Run that package's own lifecycle checks as described in the root `AGENTS.md` verification section, or the root `npm run check`, and then `npm run release:status -- --package <name> --format json` to confirm the bump reports `local-ahead` with no blockers.
+3. Commit through the `commit` skill with explicit paths, then push through the `push` skill. Both are separate authority from publication, and a push is not a release.
+4. Re-run `npm run release:status` from the checkout you will dispatch from. A `dirty-tree` blocker in the bumped package means the bump is not committed, and the workflow would build a commit that does not contain it.
+
+Only once the pushed commit reports cleanly does a package become eligible for `--verify-target` and a dispatch.
+
 ## Publish with GitHub Actions
 
 The workflow is `.github/workflows/publish.yml`. It has no automatic triggers. Drift detection, tags, branch pushes, status checks, and agent inference cannot start a publication.
@@ -72,6 +83,8 @@ gh workflow run publish.yml --repo abhishek944/astack --ref main \
 Use the remote ref that contains the workflow; `main` is the normal ref. Confirm the returned run URL. For a batch, repeat target validation and dispatch once per eligible package; the standing authorization can cover several dispatches, but each run publishes exactly one package at one commit. Report each package's version, commit, run URL, outcome, and any skipped or blocked reason. Do not expand the task's scope from drift alone. The `npm-publish` environment provides an optional second human gate: configure required reviewers in GitHub repository settings before relying on it. The workflow checks out only that commit, verifies the manifest and registry state, installs and builds dependencies inside that package only, verifies `npm pack --dry-run --ignore-scripts --json` against the fresh build, then runs `npm publish --access public` with OIDC trusted publishing. It uses `contents: read` and `id-token: write`; it does not use `NODE_AUTH_TOKEN`, an OTP, or a long-lived npm token.
 
 The workflow publishes one package per run. A failed or blocked package does not imply anything about other packages. Reruns with the same inputs stop if the version is already published.
+
+After the run finishes, verify the outcome on the registry rather than from the run's own success message, for example `npm view <name> version` and `npm view <name> dist-tags`. Record the per-package version, commit, run URL, and the observed registry state. A matching version in the registry is immutable, so it is a stop condition and never a reason to retry.
 
 ## One-time setup and trusted publishers
 
@@ -96,9 +109,21 @@ Human account access remains required for package ownership and write access, np
      --allow-publish
    ```
 
-   After saving, read back the entry and verify the exact package name, owner, repository, workflow filename, environment, and allowed action. `npm trust list <package>` is a nonsecret check when available. The assistant must not add other publishers, change other npm settings, delete or replace existing entries, create tokens, dispatch the workflow, or publish. Stop at any password, 2FA or OTP, consent, recovery, or ambiguous-account prompt; the user completes those approvals in their own session. Never ask the user to paste a code into chat or capture one in a screenshot, log, or task artifact.
+   After saving, read back the entry and verify the exact package name, owner, repository, workflow filename, environment, and allowed action. `npm trust list <package>` is a nonsecret check when available. The assistant must not add other publishers, change other npm settings, delete or replace existing entries, create tokens, dispatch the workflow, or publish.
+
+   **Attaching to the user's browser.** Setup runs in the user's own already running signed-in browser through `aside-browser`; do not launch a separate browser, create a session, or sign in as the user. Verify the attachment and the active account before the first change, and resolve the exact package page from the task scope. A profile that reports as not connected, or several connected profiles with the same display name, is a decision for the user: ask which account to use through a decision page rather than guessing at one.
+
+   **Security-key and authentication handoff.** Saving a trusted publisher, and some package settings pages, raise a real security-key, consent, or recovery prompt inside the browser. That prompt belongs to the user. The assistant must never read, request, transcribe, screenshot, log, or store a password, OTP, recovery code, or token, and must never ask for one in chat or on a decision page. Handle each prompt as a handoff:
+
+   - Stop driving the page and submit a decision page that names the blocked operation, states that the user completes the prompt in their own browser session, and says not to share any credential or code. Offer a completed option and a cannot-complete-now option, and link the waiting task to the question.
+   - On an answer of completed, resume that same operation from the browser state, then read back the saved entry and verify the six fields above.
+   - Do not re-request an approval already given. The standing setup authorization already covers the specified entries, so the remaining handoffs are only the prompts npm itself raises, a declined answer, or a genuine scope change.
+   - Move to the next package only after the read-back passes for the current one.
+
+   A declined prompt, a mismatched existing entry, or an ambiguous account stops that single package: hand it back exactly, with the fields that did not verify. Retrying an unchanged setup attempt or publish is not recovery; re-read the browser and registry state first. An existing entry cannot be edited in place, so correcting one is a separate user decision and action.
 
    Repeat for each authorized package, substituting its package name. npm 2FA, write access to the package, and an existing package are actual security gates, not steps to automate away. A newly registered trusted publisher must complete one successful publish soon after registration or npm expires it. That expiry condition alone does not make a test publish or workflow dispatch part of the current task.
+
 4. Bootstrap packages that have never been published. npm cannot register a trusted publisher for a package that does not exist, and this setup authorization never includes an unpublished package. A human publishes the first version manually from that package directory with their own interactive npm 2FA, or uses `npm stage publish` and approves the staged version with 2FA. After the package exists, the standing authorization permits in-scope trusted-publisher setup and later workflow publication, subject to the checks and boundaries above.
 5. After a verified OIDC publish, check the registry entry for `dist.attestations.provenance` and run `npm audit signatures`. This is optional hardening once the trusted publisher is known to work; it is not required before the first test publish.
 

@@ -27,6 +27,30 @@ Pi loads the packages registered in `~/.pi/agent/settings.json` from these check
 3. Run `/reload` or start a new Pi session; a running process keeps the code it loaded at startup.
 4. Report the reload and verify what was actually loaded in that session, not the source: exercise the changed tool, command or behavior and state the observed result. A stale loaded artifact is an incomplete handoff, not a pass.
 
+## Commit, push, and publish
+
+Publication runs only through `.github/workflows/publish.yml`. `docs/RELEASING.md` owns the release states, dispatch inputs, and trusted-publisher fields, and the `release-status` skill owns release judgement. When asked to commit, push, or publish, follow this order:
+
+1. Inspect the real change set first: `git status`, the diff, the branch, and the exact commit range you will push. Never report on a change you have not read.
+2. Coordinate active writers. Other sessions, worktrees, and release workers may be editing this repository: check `git worktree list` and recent session artifacts under `var/`, and treat anything you did not create as another owner's work. Stage explicit paths only, never `git add -A`, and leave unrelated changes and pre-existing staged entries untouched. A package still under active edit is not eligible to bump or publish.
+3. Verify and bump only the packages this task changed: the version in that package's `package.json` and the matching version fields in its own `package-lock.json`. Then run the package checks (`npm run check` at the root), `npm run check:skills` after skill changes, and `npm run release:status -- --package <name> --format json` to confirm it reports `local-ahead` with no blockers.
+4. Commit through the `commit` skill, and push through the `push` skill only on an explicit push request. A commit or push is not publication.
+5. Publish one eligible package per dispatch: validate with `--verify-target`, dispatch `publish.yml`, then confirm that exact version on the registry. Report every package separately, because a blocked package says nothing about the next one.
+
+These steps grant no extra authority. A local `npm publish`, a long-lived token, an OTP or code supplied by the agent, and any account or permission change beyond the documented trusted-publisher entry stay out of bounds.
+
+## Publisher authentication
+
+Trusted-publisher setup runs in the user's own already running signed-in browser through the `aside-browser` skill. Confirm that browser is attached and resolve the exact account and package page before changing anything; a browser you cannot attach is a user handoff, not a reason to launch a separate one. When several profiles are connected, ask which account to use through a decision page instead of guessing.
+
+npm raises a real security-key prompt while saving an entry, and the agent must never receive a password, OTP, recovery code, or token. Treat each prompt as a handoff rather than a blocker:
+
+1. Stop driving the page and submit a decision page that names the blocked operation, states that the user completes the prompt in their own browser, and says not to share any code or password. Offer a completed option and a cannot-complete-now option, and link the waiting task.
+2. On a completed answer, resume that same operation from the browser state and read back the saved entry to verify the exact package name, owner, repository, workflow filename, environment, and allowed action. Do not re-request an approval the user already gave: the standing setup authorization covers the specified entries, so the remaining handoffs are only the prompts npm raises and genuine scope changes.
+3. Move to the next package only after that read-back passes.
+
+A declined prompt, a mismatched existing entry, or an ambiguous account stops that one package. Hand it back exactly instead of retrying an unchanged attempt or working around the prompt.
+
 ## Artifacts
 
 Task artifacts belong under repository-relative `var/<sessionId>/<workId>/<taskId>/` following the global `implement` skill. Do not create feature-named artifact roots.
