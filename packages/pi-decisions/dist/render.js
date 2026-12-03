@@ -7,7 +7,7 @@ const escapeHtml = (v) => v.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&l
 // disabled, allows only http(s)/mailto links, and never emits an image element:
 // Markdown image syntax shows its alt text, and media uses the dedicated blocks.
 const markdown = new MarkdownIt({ breaks: true, html: false, linkify: false });
-markdown.validateLink = (url) => {
+const allowedLink = (url) => {
     try {
         const { protocol } = new URL(url);
         return (protocol === "http:" || protocol === "https:" || protocol === "mailto:");
@@ -16,6 +16,34 @@ markdown.validateLink = (url) => {
         return false;
     }
 };
+// markdown-it skips validateLink for an empty destination, so every emitted
+// anchor is revalidated here; a rejected link keeps only its label text.
+function restrictLinks(tokens) {
+    const kept = [], dropping = [];
+    for (const token of tokens) {
+        if (token.type === "link_open") {
+            const allowed = allowedLink(String(token.attrGet("href") ?? ""));
+            dropping.push(!allowed);
+            if (allowed)
+                kept.push(token);
+            continue;
+        }
+        if (token.type === "link_close") {
+            if (dropping.pop() === true)
+                continue;
+            kept.push(token);
+            continue;
+        }
+        if (token.children)
+            token.children = restrictLinks(token.children);
+        kept.push(token);
+    }
+    return kept;
+}
+markdown.validateLink = allowedLink;
+markdown.core.ruler.after("inline", "restrict-links", (state) => {
+    state.tokens = restrictLinks(state.tokens);
+});
 markdown.renderer.rules.link_open = (tokens, idx, options, _env, self) => {
     tokens[idx]?.attrSet("target", "_blank");
     tokens[idx]?.attrSet("rel", "noopener noreferrer");
