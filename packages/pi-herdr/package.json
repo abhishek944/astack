@@ -1,6 +1,6 @@
 {
   "name": "@abhishek944/pi-herdr",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Herdr Core agent lifecycle tools, the bundled coordination skill, and the editable subagent model routing policy for Pi.",
   "license": "MIT AND Apache-2.0",
   "type": "module",
