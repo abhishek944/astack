@@ -1,6 +1,6 @@
 {
   "name": "@abhishek944/pi-firstmate",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Configurable coordinator-first mode and bundled First Mate skill for Pi.",
   "license": "MIT",
   "type": "module",
