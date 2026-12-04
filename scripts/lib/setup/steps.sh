@@ -1231,7 +1231,7 @@ register_cua_mcp() {
   mkdir -p "$AGENT_DIR" "$LOG_DIR"
   if ! node "$REPO_ROOT/scripts/lib/setup/configure.mjs" mcp \
       --agent-dir "$AGENT_DIR" --stamp "$SETUP_STAMP" --summary-file "$result_file" \
-      --name cua-driver --command "$mcp_command" "${mcp_args[@]}" "${previous_launch[@]}" >>"$LOG_DIR/configure.log" 2>&1; then
+      --name cua-driver --command "$mcp_command" "${mcp_args[@]}" ${previous_launch[@]+"${previous_launch[@]}"} >>"$LOG_DIR/configure.log" 2>&1; then
     tail_log "$LOG_DIR/configure.log"
     record_cap cua-mcp failed "MCP config merge failed"
     return 1
@@ -1280,6 +1280,37 @@ install_slack_service() {
     record_cap slack-config manual "create ~/.config/pi-slack/{slack.env,config.json}; see services/pi-slack/README.md"
   fi
   record_cap slack-delegation unsupported "AgentCreate uses process.argv[1]; the gateway entrypoint relaunches dist/service.js, not Pi"
+}
+
+# Add only missing portable defaults. Existing entries and credentials stay owned
+# by the user; check mode and --no-config never write the agent directory.
+configure_portable_defaults() {
+  if ! have node; then
+    record_cap portable-config manual "Node is required to configure MCP and web-search defaults" ""
+    return 0
+  fi
+  mkdir -p "$LOG_DIR"
+  local result="$LOG_DIR/portable-defaults.txt" log="$LOG_DIR/portable-defaults.log"
+  local args=(defaults --agent-dir "$AGENT_DIR" --stamp "$SETUP_STAMP" --summary-file "$result")
+  [ "$MODE" = check ] || [ "$NO_CONFIG" = 1 ] && args+=(--dry-run)
+  [ "$BROWSER_SKIPPED" = 1 ] && args+=(--skip-browser)
+  if ! node "$REPO_ROOT/scripts/lib/setup/configure.mjs" "${args[@]}" >"$log" 2>&1; then
+    record_cap portable-config failed "could not merge portable MCP or web-search defaults; see setup log" ""
+    return 1
+  fi
+  if [ "$NO_CONFIG" = 1 ]; then
+    record_cap portable-config manual "config writes disabled; add Hindsight Cloud, Browser Use and web-search defaults manually" ""
+  elif grep -q '^mcp-conflicts=.' "$result"; then
+    record_cap portable-config manual "custom MCP entries were preserved; review portable defaults in the setup report" ""
+  elif [ "$MODE" = check ]; then
+    if grep -q '^mcp-added=.' "$result" || grep -q '^web-added=1$' "$result"; then
+      record_cap portable-config manual "portable MCP or web-search defaults are missing; run setup to add them" ""
+    else
+      record_cap portable-config ready "portable MCP entries and web-search workflow are present; existing values preserved" ""
+    fi
+  else
+    record_cap portable-config ready "missing MCP and web-search defaults added; existing values preserved; sign in to Hindsight Cloud separately" ""
+  fi
 }
 
 report_manual_items() {

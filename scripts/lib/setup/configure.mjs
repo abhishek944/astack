@@ -3,6 +3,7 @@
 //
 //   configure.mjs packages --agent-dir DIR --stamp STAMP --summary-file FILE [--keep-package-paths] [--npm-source SPEC]... PATH...
 //   configure.mjs mcp --agent-dir DIR --stamp STAMP --summary-file FILE --name NAME --command CMD [--arg A]... [--previous-command CMD --previous-arg A...]
+//   configure.mjs defaults --agent-dir DIR --stamp STAMP --summary-file FILE [--skip-browser] [--dry-run]
 //
 // Only the `packages` array and the named MCP server are changed. Every write is
 // backed up first and written atomically. Unrelated keys/servers never reach output.
@@ -19,8 +20,9 @@ function readJson(path, fallback) {
   if (!existsSync(path)) return fallback;
   try {
     return JSON.parse(readFileSync(path, "utf8"));
-  } catch (error) {
-    fail(`invalid JSON in ${path}: ${error.message}`);
+  } catch {
+    // Parser messages may include fragments of secret-bearing config content.
+    fail(`invalid JSON in ${path}`);
   }
 }
 
@@ -109,7 +111,7 @@ function parseArgs(argv) {
   const takesValue = new Set(["--agent-dir", "--stamp", "--summary-file", "--name", "--command", "--arg", "--previous-command", "--previous-arg", "--npm-source"]);
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
-    if (arg === "--keep-package-paths" || arg === "--dry-run") {
+    if (arg === "--keep-package-paths" || arg === "--dry-run" || arg === "--skip-browser") {
       options[arg.slice(2).replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = true;
       continue;
     }
@@ -138,7 +140,7 @@ function requireCommon(options) {
   if (!options.agentDir) fail("--agent-dir is required");
   if (!options.stamp) fail("--stamp is required");
   if (!options.summaryFile) fail("--summary-file is required");
-  mkdirSync(options.agentDir, { recursive: true });
+  if (!options.dryRun) mkdirSync(options.agentDir, { recursive: true });
   mkdirSync(dirname(options.summaryFile), { recursive: true });
 }
 
@@ -403,9 +405,58 @@ function mergeMcp(options) {
   );
 }
 
+// Defaults are deliberately allowlisted: never copy machine-local paths, OAuth
+// credentials, temporary migration servers, or arbitrary user configuration.
+function mergeDefaults(options) {
+  const mcpPath = join(options.agentDir, "mcp.json");
+  const webPath = join(options.agentDir, "web-search.json");
+  const mcp = readJson(mcpPath, { mcpServers: {} });
+  const web = readJson(webPath, {});
+  if (!isPlainObject(mcp)) fail(`${mcpPath} must contain an object; refusing to modify it`);
+  if (mcp.mcpServers === undefined) mcp.mcpServers = {};
+  if (!isPlainObject(mcp.mcpServers)) fail(`${mcpPath} has an invalid mcpServers value; refusing to modify it`);
+  if (!isPlainObject(web)) fail(`${webPath} must contain an object; refusing to modify it`);
+  const servers = {
+    hindsight: {
+      url: "https://api.hindsight.ai/mcp/pi-memory/",
+      exposure: "codemode",
+      description: "Persistent personal and project memory. Recall relevant context before work; retain durable preferences, confirmed decisions and useful project facts, never secrets.",
+    },
+  };
+  if (!options.skipBrowser) servers["browser-use"] = {
+    command: "browser-use", args: ["--cli-mcp"], exposure: "codemode",
+    description: "Browser Use. Use it for research, site interaction, screenshots and UI verification; confirm live access before driving a signed-in session.",
+  };
+  const added = [];
+  const existing = [];
+  const conflicts = [];
+  for (const [name, value] of Object.entries(servers)) {
+    if (Object.hasOwn(mcp.mcpServers, name)) {
+      existing.push(name);
+      const current = mcp.mcpServers[name];
+      if (!isPlainObject(current) || (value.url && current.url !== value.url) ||
+          (value.command && (current.command !== value.command || JSON.stringify(current.args ?? []) !== JSON.stringify(value.args)))) conflicts.push(name);
+    } else { mcp.mcpServers[name] = value; added.push(name); }
+  }
+  const webAdded = !Object.hasOwn(web, "workflow");
+  if (webAdded) web.workflow = "none";
+  for (const [path, value, changed] of [[mcpPath, mcp, added.length > 0], [webPath, web, webAdded]]) {
+    if (!changed || options.dryRun) continue;
+    if (existsSync(path)) backupFile(path, options.agentDir, options.stamp);
+    const mode = existsSync(path) ? statSync(path).mode & 0o777 : 0o600;
+    writeJsonAtomic(path, value, mode);
+  }
+  writeSummary(options.summaryFile, [
+    `mcp-added=${added.join(",")}`, `mcp-existing=${existing.join(",")}`,
+    `mcp-conflicts=${conflicts.join(",")}`, `web-added=${webAdded ? 1 : 0}`,
+  ]);
+  process.stdout.write(`defaults mcp-added=${added.join(",")} mcp-existing=${existing.join(",")} web-added=${webAdded ? 1 : 0}\n`);
+}
+
 const [command, ...rest] = process.argv.slice(2);
 const options = parseArgs(rest);
 requireCommon(options);
 if (command === "packages") mergePackages(options);
 else if (command === "mcp") mergeMcp(options);
-else fail("usage: configure.mjs packages|mcp ...");
+else if (command === "defaults") mergeDefaults(options);
+else fail("usage: configure.mjs packages|mcp|defaults ...");

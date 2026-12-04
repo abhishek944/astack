@@ -20,7 +20,7 @@ npm run setup:check               # same as --check, after Node exists
 | Packages | Runs each package's own `npm ci`/`npm install` and `build` where defined. No workspaces, hoisting, or shared lockfile. |
 | Pi registration | Merges the 11 local package paths into the Pi agent `settings.json` (12 with `--usage-stats`, which adds `pi-stats`), replacing same-name entries from older checkouts/npm/git, and verifies with `pi list`. |
 | Shared skills | Runs `skills/pi-herdr-skills/scripts/install.sh`. Modified global skills are preserved and reported, never force-replaced. |
-| Browser | Browser Use is the only browser integration, so its managed `browser-use` skill is always installed and the CLI it finds is reported. Setup never installs that CLI, launches a browser, signs in to Browser Use Cloud or registers an MCP server. |
+| Browser | Browser Use is the only browser integration. Setup installs its managed skill and adds a portable `browser-use` MCP entry when absent. It reports but does not install the CLI, launch a browser, or sign in to Browser Use Cloud. |
 | Herdr | Reuses `hc`/`herdr-app` or runs the official installers. GUI capability is reported separately from binary presence and is informational: `AgentCreate` defaults to Core-only and needs a window only when the caller passes `present: true`. |
 | Cua | Opt-in only (`--computer-use`). When selected, reuses/installs the local Cua Driver on desktop hosts, reports macOS permission status read-only, and on macOS registers the signed-app no-overlay MCP launcher, migrating the exact old bare `cua-driver mcp` entry; Linux keeps direct `cua-driver mcp`. Custom entries are preserved. By default setup installs no driver, registers no `cua-driver` MCP server and leaves an existing one untouched. |
 | Usage statistics | Opt-in only (`--usage-stats`). When selected, installs dependencies and builds `packages/pi-stats`, registers its local checkout path, and adds `npm:@narumitw/pi-usage` when no entry for that package name exists. By default setup builds and registers neither, and it never removes an existing registration, the `pi-stats` database or the `pi-usage` configuration. |
@@ -106,7 +106,7 @@ Turning an existing registration off is the user's own `pi remove` decision: pas
 
 ## Browser skill
 
-Browser Use is the only browser integration, so there is no backend choice to make and no recorded selection to reuse. Every run that does not skip the skills phase installs the managed `browser-use` skill from `skills/pi-herdr-skills/skills/browser-use/SKILL.md`, which is listed in `skills-manifest.json` and mirrored to `~/.agents/skills/browser-use/` by the shared installer. Setup reports two rows for it: `browser` for the managed skill and `browser-use-cli` for the CLI version it finds, or `manual` with the install pointer. It never installs that CLI, launches a browser, signs in to Browser Use Cloud, or registers an MCP server.
+Browser Use is the only browser integration, so there is no backend choice to make and no recorded selection to reuse. Every run that does not skip the skills phase installs the managed `browser-use` skill from `skills/pi-herdr-skills/skills/browser-use/SKILL.md`, which is listed in `skills-manifest.json` and mirrored to `~/.agents/skills/browser-use/` by the shared installer. Setup reports two rows for it: `browser` for the managed skill and `browser-use-cli` for the CLI version it finds, or `manual` with the install pointer. It adds the `browser-use` MCP server when absent using the `browser-use` command on PATH, but never installs that CLI, launches a browser, or signs in to Browser Use Cloud.
 
 The CLI itself stays user-installed at an exact pin, which is what the skill documents:
 
@@ -116,7 +116,7 @@ uv tool install 'browser-use==1.0.9'
 
 A locally modified installed `browser-use` is preserved; setup reports the shared-skill conflict and leaves the edit in place.
 
-`--skip browser` leaves the managed browser skill exactly as it is: the shared-skill phase syncs and verifies only the non-browser set, installs no browser skill, and does not move or remove an existing one.
+`--skip browser` leaves the managed browser skill and MCP entry exactly as they are: setup installs neither and does not move or remove an existing one.
 
 `env.sh` records only `ASTACK_HOME` and the user-local `PATH` entry; it holds no browser selection. `skills/pi-herdr-skills/scripts/check-repo.sh` (and therefore `npm run check:skills`) verifies the managed `browser-use` skill with the rest of the set.
 
@@ -124,12 +124,13 @@ The Aside browser and the OpenCode Browse integrations are retired. Setup does n
 
 ## Config preservation
 
-Only two Pi config files can change:
+Setup can update three Pi config files:
 
 - `<agent-dir>/settings.json` — the `packages` array only.
-- `<agent-dir>/mcp.json` — only the `cua-driver` server: add it when absent, or on macOS migrate the exact detected signed-driver command with arguments `["mcp"]` to the no-overlay launcher. Migration preserves exposure, enabled state, environment, timeouts and all other server metadata.
+- `<agent-dir>/mcp.json` — adds missing `hindsight` (Hindsight Cloud `pi-memory`) and `browser-use` entries. Existing entries are preserved, even when they use a different server or path. Cua is added only with `--computer-use`; on macOS the exact recognized old signed-driver launch is migrated to the no-overlay launcher, preserving its metadata.
+- `<agent-dir>/web-search.json` — adds `workflow: "none"` only when no workflow is configured. Installing the separate `pi-web-access` package remains user-owned.
 
-Both are backed up first under `<agent-dir>/backups/astack-setup-<stamp>/` and written atomically. Unrelated keys, package entries, MCP servers, auth, models, sessions, trust, skills, and user services are left alone. An existing `cua-driver` entry with a different command or custom arguments is reported `manual` and not overwritten.
+Existing files are backed up under `<agent-dir>/backups/astack-setup-<stamp>/` before changes and written atomically. `--check` and `--no-config` do not write these configs. No credentials are copied: sign in to Hindsight Cloud with `pi mcp login hindsight` on each machine, and manage model-provider credentials separately. Existing custom entries, unrelated keys, auth, models, sessions, trust, skills and user services are left alone.
 
 Object-form package entries keep their `extensions`, `skills`, `prompts`, and `themes` filters: only `source` is replaced with the checkout path. Multiple same-name entries are coalesced only when their filters are identical or the duplicates are bare paths; distinct filtered entries are left untouched and reported `manual` rather than guessing which resources were intended.
 
@@ -155,7 +156,7 @@ Tested on macOS 27.0.1 arm64 with Homebrew. Existing Node, Python, Pi, uv, hc, h
 
 Cua MCP clients use `scripts/mcp/cua-driver-macos` with the signed app executable as its first argument. At MCP launch (not during setup), it starts/reuses `CuaDriver.app` through LaunchServices with `serve --no-overlay`, then runs the native proxy with `mcp --socket` pointing to the standard user socket. An explicit socket prevents the proxy from racing startup and launching a second, overlay-enabled daemon. Cua owns connection readiness; no polling loop or extra service is added. A cold-start JSON-RPC handshake and the existing-service path were verified with Cua Driver 0.38.0. This removes the visual agent cursor, not computer input or capture, and avoids the invisible full-display window that caused Backdrop 3.0 desktop animation to pause. Existing overlay-enabled daemons are not killed by the launcher; quit that service once when adopting this configuration. Independently launched clients/manual daemons must also select no-overlay mode. Linux startup is unchanged.
 
-Browser Use is user-installed on macOS and Linux through `uv`, which this repository's setup already reuses. Setup installs the managed skill only: it never runs `browser-use login`, `browser-use install`, `browser-use --cli-mcp` or a browser launch, and never registers an MCP server. The `browser-use-cli` row reports the CLI version, or `manual` with the install pointer when the CLI is not on `PATH`.
+Browser Use is user-installed on macOS and Linux through `uv`, which this repository's setup already reuses. Setup installs the managed skill and registers the MCP command when absent; it never runs `browser-use login`, `browser-use install`, `browser-use --cli-mcp` or a browser launch during setup. The `browser-use-cli` row reports the CLI version, or `manual` with the install pointer when the CLI is not on `PATH`.
 
 If Chrome is missing, the installer tries the Homebrew cask. A cask that needs interactive permission is reported `manual` with the download page; it does not block the rest of setup. Every detected/downloaded Chrome binary is validated with a safe `--version` probe. On Linux, Chrome download/extraction checks the `unzip` prerequisite and installs it through the detected package manager only when root/passwordless sudo is available; otherwise it is reported `manual`. A binary that fails because shared libraries are missing triggers the documented apt library install only in install mode with privileges. Downloads are extracted in an installer-owned temporary directory and published only after a runnable binary is found; an existing owned directory is preserved under `chrome.previous.<stamp>` rather than deleted, so interrupted downloads do not poison later runs.
 

@@ -69,7 +69,7 @@ that sync. It is non-interactive and rerunnable.
                            a systemd user unit. Not installed on the default path.
   --no-desktop-start       Install and enable the desktop unit without starting it now.
   --keep-package-paths     Do not replace same-name local package entries at another path.
-  --no-config              Do not write settings.json or mcp.json.
+  --no-config              Do not write settings.json, mcp.json or web-search.json.
   --allow-root             Permit user-level installs into root's home (root-only hosts).
   --yes                    Accepted no-op for non-interactive callers.
   -h, --help               Show this help.
@@ -299,6 +299,7 @@ if [ "$ASTACK_DESKTOP" -eq 1 ] && ! skip_group desktop; then
 fi
 
 write_env_file
+configure_portable_defaults || true
 
 report_manual_items
 write_reports
