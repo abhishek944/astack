@@ -1,6 +1,6 @@
 {
   "name": "@abhishek944/pi-stats",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Generic Pi usage statistics extension and library with SQLite/PostgreSQL storage and a native Herdr Stats page.",
   "license": "MIT",
   "type": "module",
