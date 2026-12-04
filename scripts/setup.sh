@@ -31,6 +31,9 @@ BROWSER_SKIPPED=0
 # Computer use is opt-in per invocation: only --computer-use on this run enables
 # it. Nothing recorded or exported from a previous run can turn it back on.
 COMPUTER_USE=0
+# Usage statistics is opt-in per invocation in the same way: only --usage-stats on
+# this run installs, builds and registers pi-stats and pi-usage.
+USAGE_STATS=0
 NODE_MIN=22.19.0
 NPM_MIN=10.0.0
 PI_MIN=1.4.0
@@ -55,6 +58,12 @@ that sync. It is non-interactive and rerunnable.
                            run opts out, even after an earlier opt-in, and installs none of
                            those while leaving an existing driver, MCP entry and skill exactly
                            as they are. A run without it never removes one either.
+  --usage-stats            Opt in to usage statistics for this run only: install and build
+                           packages/pi-stats, register its local checkout path, and register
+                           npm:@narumitw/pi-usage when that entry is absent. Every flagless run
+                           opts out, even after an earlier opt-in, and leaves an existing
+                           registration, the pi-stats database and pi-usage config exactly as
+                           they are. A run without it never removes one either.
   --desktop                Opt in to the private Ubuntu/Debian virtual desktop for Cua:
                            Xvfb + full XFCE + session D-Bus + AT-SPI + ffmpeg, started through
                            a systemd user unit. Not installed on the default path.
@@ -85,6 +94,7 @@ while [ $# -gt 0 ]; do
       [ $# -ge 2 ] || { echo "ERROR: --skip needs a value" >&2; exit 2; }
       SKIP_GROUPS=$2; shift ;;
     --computer-use) COMPUTER_USE=1 ;;
+    --usage-stats) USAGE_STATS=1 ;;
     --desktop) ASTACK_DESKTOP=1 ;;
     --no-desktop-start) NO_DESKTOP_START=1 ;;
     --keep-package-paths) KEEP_PACKAGE_PATHS=1 ;;
@@ -96,6 +106,12 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+
+# pi-stats joins the local install/build/register set only for a run that opted in.
+SELECTED_PACKAGE_ORDER=$PACKAGE_ORDER
+if [ "$USAGE_STATS" -eq 1 ]; then
+  SELECTED_PACKAGE_ORDER="$SELECTED_PACKAGE_ORDER pi-stats"
+fi
 
 # shellcheck source=lib/setup/common.sh
 . "$COMMON"
@@ -166,6 +182,11 @@ if [ "$COMPUTER_USE" -eq 1 ]; then
 else
   printf '  computer:    opt-in (this run did not pass --computer-use)\n'
 fi
+if [ "$USAGE_STATS" -eq 1 ]; then
+  printf '  usage:       enabled (explicit --usage-stats)\n'
+else
+  printf '  usage:       opt-in (this run did not pass --usage-stats)\n'
+fi
 printf '  ASTACK_HOME: %s\n' "$ASTACK_HOME"
 [ -n "$REPORT_DIR" ] && printf '  report dir:  %s\n' "$REPORT_DIR"
 
@@ -197,9 +218,13 @@ fi
 
 if skip_group packages; then
   record_cap packages manual "skipped by --skip packages"
+  record_cap pi-stats manual "skipped by --skip packages"
+  record_cap pi-usage manual "skipped by --skip packages"
 else
   install_packages
   register_packages || true
+  report_pi_stats || true
+  register_pi_usage || true
 fi
 
 if skip_group chrome; then

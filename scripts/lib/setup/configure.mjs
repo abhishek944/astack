@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Structured config merge for Astack setup.
 //
-//   configure.mjs packages --agent-dir DIR --stamp STAMP --summary-file FILE [--keep-package-paths] PATH...
+//   configure.mjs packages --agent-dir DIR --stamp STAMP --summary-file FILE [--keep-package-paths] [--npm-source SPEC]... PATH...
 //   configure.mjs mcp --agent-dir DIR --stamp STAMP --summary-file FILE --name NAME --command CMD [--arg A]... [--previous-command CMD --previous-arg A...]
 //
 // Only the `packages` array and the named MCP server are changed. Every write is
@@ -105,8 +105,8 @@ function resolveEntry(entry, agentDir) {
 }
 
 function parseArgs(argv) {
-  const options = { args: [], previousArgs: [], paths: [] };
-  const takesValue = new Set(["--agent-dir", "--stamp", "--summary-file", "--name", "--command", "--arg", "--previous-command", "--previous-arg"]);
+  const options = { args: [], previousArgs: [], paths: [], npmSources: [] };
+  const takesValue = new Set(["--agent-dir", "--stamp", "--summary-file", "--name", "--command", "--arg", "--previous-command", "--previous-arg", "--npm-source"]);
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--keep-package-paths" || arg === "--dry-run") {
@@ -118,6 +118,7 @@ function parseArgs(argv) {
       const value = argv[i + 1];
       i += 1;
       if (arg === "--arg") options.args.push(value);
+      else if (arg === "--npm-source") options.npmSources.push(value);
       else if (arg === "--previous-arg") options.previousArgs.push(value);
       else if (arg === "--previous-command") options.previousCommand = value;
       else if (arg === "--agent-dir") options.agentDir = value;
@@ -300,7 +301,23 @@ function mergePackages(options) {
       }
     }
   }
-  const changed = added.length > 0 || replaced.length > 0 || coalesced.length > 0;
+  // An npm source registers a third-party package by reference: it is added only
+  // when no entry resolves to that package name, and an existing entry is never
+  // replaced, reordered or removed.
+  const npmAdded = [];
+  const npmPresent = [];
+  for (const spec of options.npmSources) {
+    if (!spec.startsWith("npm:") || spec.length === "npm:".length) fail(`invalid --npm-source: ${spec}`);
+    const name = npmName(spec);
+    const present = kept.some((entry) => resolveEntry(entry, options.agentDir).name === name);
+    if (present) {
+      npmPresent.push(name);
+      continue;
+    }
+    kept.push(spec);
+    npmAdded.push(name);
+  }
+  const changed = added.length > 0 || replaced.length > 0 || coalesced.length > 0 || npmAdded.length > 0;
   let backup = "";
   if (changed && !options.dryRun) {
     if (existsSync(settingsPath)) backup = backupFile(settingsPath, options.agentDir, options.stamp);
@@ -313,14 +330,18 @@ function mergePackages(options) {
     `added=${added.length}`,
     `replaced=${replaced.length}`,
     `coalesced=${coalesced.length}`,
-    `kept=${kept.length - added.length}`,
+    `kept=${kept.length - added.length - npmAdded.length}`,
     `conflicts=${conflicts.length}`,
+    `npm-added=${npmAdded.length}`,
+    `npm-present=${npmPresent.length}`,
     `backup=${backup}`,
     `settings=${settingsPath}`,
   ]);
   process.stdout.write(
-    `packages changed=${changed ? 1 : 0} added=${added.length} replaced=${replaced.length} coalesced=${coalesced.length} conflicts=${conflicts.length}\n`,
+    `packages changed=${changed ? 1 : 0} added=${added.length} replaced=${replaced.length} coalesced=${coalesced.length} conflicts=${conflicts.length} npm-added=${npmAdded.length} npm-present=${npmPresent.length}\n`,
   );
+  for (const name of npmAdded) process.stdout.write(`  added npm:${name}\n`);
+  for (const name of npmPresent) process.stdout.write(`  kept npm:${name}\n`);
   for (const item of replaced) process.stdout.write(`  replaced ${item.name}: ${item.from}\n`);
   for (const item of coalesced) process.stdout.write(`  coalesced ${item.name}: ${item.from}\n`);
   for (const name of conflicts) process.stdout.write(`  kept conflicting/filtered entries for ${name}\n`);

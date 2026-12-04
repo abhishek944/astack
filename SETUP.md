@@ -18,11 +18,12 @@ npm run setup:check               # same as --check, after Node exists
 | Detect | macOS or Linux, distro/version, architecture, package manager, desktop session, Vulkan. Never chooses a distro. |
 | Runtimes | Reuses compatible Node >=22.19/npm >=10, Python, Pi >=1.4, uv. Installs missing pieces user-locally; checksum-verifies the official Node tarball. |
 | Packages | Runs each package's own `npm ci`/`npm install` and `build` where defined. No workspaces, hoisting, or shared lockfile. |
-| Pi registration | Merges the 11 local package paths into the Pi agent `settings.json`, replacing same-name entries from older checkouts/npm/git, and verifies with `pi list`. |
+| Pi registration | Merges the 11 local package paths into the Pi agent `settings.json` (12 with `--usage-stats`, which adds `pi-stats`), replacing same-name entries from older checkouts/npm/git, and verifies with `pi list`. |
 | Shared skills | Runs `skills/pi-herdr-skills/scripts/install.sh`. Modified global skills are preserved and reported, never force-replaced. |
 | Browser | Browser Use is the only browser integration, so its managed `browser-use` skill is always installed and the CLI it finds is reported. Setup never installs that CLI, launches a browser, signs in to Browser Use Cloud or registers an MCP server. |
 | Herdr | Reuses `hc`/`herdr-app` or runs the official installers. GUI capability is reported separately from binary presence and is informational: `AgentCreate` defaults to Core-only and needs a window only when the caller passes `present: true`. |
 | Cua | Opt-in only (`--computer-use`). When selected, reuses/installs the local Cua Driver on desktop hosts, reports macOS permission status read-only, and on macOS registers the signed-app no-overlay MCP launcher, migrating the exact old bare `cua-driver mcp` entry; Linux keeps direct `cua-driver mcp`. Custom entries are preserved. By default setup installs no driver, registers no `cua-driver` MCP server and leaves an existing one untouched. |
+| Usage statistics | Opt-in only (`--usage-stats`). When selected, installs dependencies and builds `packages/pi-stats`, registers its local checkout path, and adds `npm:@narumitw/pi-usage` when no entry for that package name exists. By default setup builds and registers neither, and it never removes an existing registration, the `pi-stats` database or the `pi-usage` configuration. |
 | Desktop | Opt-in only (`--desktop`): Xvfb + full XFCE + session D-Bus + AT-SPI + ffmpeg, wired through a systemd user unit. The default path never installs a GUI. |
 | Slack | Installs/builds `services/pi-slack` dependencies only. Never starts a listener, never writes tokens. |
 | Report | Prints a table and optionally writes Markdown + JSON reports and logs. |
@@ -49,6 +50,11 @@ A version command never proves GUI readiness. Herdr app, Cua, and desktop use ar
                          launcher and install the managed computer-use skill. Never inferred
                          from the OS, an existing install, a recorded value or a previous
                          opt-in: every flagless run opts out.
+--usage-stats            Opt in to usage statistics for this run only: install and build
+                         packages/pi-stats, register its checkout path, and register
+                         npm:@narumitw/pi-usage when that entry is absent. Never inferred
+                         from an existing registration or a previous opt-in: every flagless
+                         run opts out and removes nothing.
 --desktop                Opt in to the private Ubuntu/Debian virtual desktop (Xvfb, full XFCE,
                          session D-Bus, AT-SPI, ffmpeg) and its systemd user unit.
 --no-desktop-start       Install and enable the desktop unit without starting it now.
@@ -79,6 +85,24 @@ bash scripts/setup.sh                       # this run opts out again; nothing i
 Nothing is written to `env.sh` for this choice and nothing is read back from it, so there is no stored value to override and no way for an earlier run to enable desktop automation later. `--desktop` stays independent and does not imply `--computer-use`; a Linux host that wants both passes both on the same command.
 
 Opt-in changes only installation and verification. A flagless run never removes an existing Cua Driver, `cua-driver` MCP entry or `computer-use` skill, never edits their arguments, and never touches the Cua launcher in `scripts/mcp/`. `skills/pi-herdr-skills/scripts/install.sh` and `check-repo.sh` follow the same per-invocation rule: a flagless run reports `computer-use` as `NOT SELECTED` and leaves an installed copy alone, so `npm run check:skills` passes with 16 managed skills and verifies 17 only when `--computer-use` is passed to it.
+
+## Usage statistics is opt-in
+
+Usage statistics follows the same per-invocation rule as computer use. Only `--usage-stats` on the current command installs, builds and registers it; nothing is recorded in `env.sh`, nothing is read back from an earlier run, and an existing registration is never taken as consent. Both packages stay outside a default run:
+
+| Row | Default | `--usage-stats` |
+|---|---|---|
+| `pi-stats` | `manual`: opt-in; an existing registration and its database are left untouched | `ready`/`installed` once `packages/pi-stats` is built and its checkout path is registered |
+| `pi-usage` | `manual`: opt-in; an existing entry and `pi-usage.json` are left untouched | `ready`/`installed` once `npm:@narumitw/pi-usage` resolves, or `manual` with the rerun hint under `--no-config` |
+
+```bash
+bash scripts/setup.sh --usage-stats      # this run builds and registers usage statistics
+bash scripts/setup.sh                    # this run opts out again; nothing is removed
+```
+
+`pi-stats` is the first-party `@abhishek944/pi-stats` extension: it records only new usage after collection is enabled, stores it in `<agent-dir>/pi-stats/usage.sqlite`, and adds the native Herdr Stats page. `pi-usage` is the third-party `@narumitw/pi-usage` entry that provides `/usage` and `/fast`; setup only writes that entry when the package name is not registered yet, so a bare, pinned or filtered existing entry stays exactly as it is, and Pi performs the npm install on the next load. Setup never uninstalls either package, never deletes `pi-stats` or `pi-usage.json`, and never reads their contents.
+
+Turning an existing registration off is the user's own `pi remove` decision: pass the source string `pi list` prints (`npm:@narumitw/pi-usage`, or the checkout path for `pi-stats`). Removing a registration does not delete the collected database or `pi-usage.json`. `--skip packages` reports both rows as skipped, `--no-config` builds without registering and prints the exact `pi install` command, and `--check` reads the state without writing anything.
 
 ## Browser skill
 
@@ -331,7 +355,7 @@ Boundaries (do not read the counts as “everything works”):
 - Browser Use: install the CLI at the exact pin (`uv tool install 'browser-use==1.0.9'`), then run `browser-use --doctor` to confirm the install, daemon and browser state. Setup installs the managed `browser-use` skill only. Launching a browser, enabling remote debugging in the user's own Chrome, downloading Playwright's Chromium and any Browser Use Cloud sign-in stay user-owned; an actual consent or login prompt is a stop point, never something the installer resolves.
 - Slack: create the app/tokens and private config, then start exactly one listener. See `services/pi-slack/README.md`.
 - Security sandbox: no OS sandbox ships with Astack. `security-audit` target execution stays source-only until a reviewed sandbox is provided.
-- Optional global packages: setup neither installs nor configures `pi-web-access` or `@narumitw/pi-usage`. The existing `pi-web-access` fork source is maintained separately under `packages/pi-web-access`; root checks build it independently, and the scoped `@abhishek944/pi-web-access` distribution uses the Astack release workflow without replacing the global upstream installation.
+- Optional global packages: setup neither installs nor configures `pi-web-access`. `@narumitw/pi-usage` is registered only when a run passes `--usage-stats`, and only when that package name is not already registered; setup never installs, updates, replaces or removes it otherwise. The existing `pi-web-access` fork source is maintained separately under `packages/pi-web-access`; root checks build it independently, and the scoped `@abhishek944/pi-web-access` distribution uses the Astack release workflow without replacing the global upstream installation.
 
 ## Slack capability boundary
 

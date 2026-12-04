@@ -10,6 +10,8 @@ This package records only new usage observed after collection is enabled. It doe
 pi install ./packages/pi-stats
 ```
 
+Astack setup registers this checkout only for a run that passes `--usage-stats`; a flagless `bash scripts/setup.sh` neither builds nor registers it, and it never removes an existing registration, `pi-stats/usage.sqlite` or `identity.json`. Turning a manual install off is `pi remove` with the source string `pi list` prints for it, which leaves the collected database in place.
+
 The extension resolves local storage and identity from trusted process configuration. By default it creates `pi-stats/usage.sqlite` and a local identity record in Pi's agent directory.
 
 ## Configuration

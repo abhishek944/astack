@@ -525,8 +525,9 @@ install_one_package() {
 }
 
 install_packages() {
-  local name dir
-  for name in $PACKAGE_ORDER; do
+  local name dir order
+  order=${SELECTED_PACKAGE_ORDER:-$PACKAGE_ORDER}
+  for name in $order; do
     dir="$REPO_ROOT/packages/$name"
     if [ ! -d "$dir" ]; then
       record_cap "pkg-$name" failed "package directory missing"
@@ -538,10 +539,11 @@ install_packages() {
 
 register_packages() {
   local result_file="$LOG_DIR/register-result.txt" i ok=0 total=0 list_log="$LOG_DIR/pi-list.txt"
+  local order=${SELECTED_PACKAGE_ORDER:-$PACKAGE_ORDER}
   if [ "$MODE" = check ]; then
     if [ -f "$AGENT_DIR/settings.json" ]; then
       total=0
-      for i in $PACKAGE_ORDER; do
+      for i in $order; do
         total=$((total + 1))
         grep -Fq "packages/$i" "$AGENT_DIR/settings.json" && ok=$((ok + 1))
       done
@@ -563,7 +565,7 @@ register_packages() {
   local node_args=(--agent-dir "$AGENT_DIR" --stamp "$SETUP_STAMP" --summary-file "$result_file")
   [ "$KEEP_PACKAGE_PATHS" = 1 ] && node_args+=(--keep-package-paths)
   local args=()
-  for i in $PACKAGE_ORDER; do
+  for i in $order; do
     [ -d "$REPO_ROOT/packages/$i" ] && args+=("$REPO_ROOT/packages/$i")
   done
   node_args+=("${args[@]+"${args[@]}"}")
@@ -597,6 +599,96 @@ register_packages() {
     tail_log "$list_log"
     record_cap packages failed "pi list only resolved $ok/$total local packages"
     return 1
+  fi
+}
+
+# A source string recorded in the agent settings.json packages array. Read-only
+# reporting only; the structured merge belongs to configure.mjs.
+package_source_present() {
+  [ -f "$AGENT_DIR/settings.json" ] || return 1
+  grep -Fq "$1" "$AGENT_DIR/settings.json"
+}
+
+# Usage statistics is opt-in per invocation. A flagless run reports the opt-in
+# state and changes nothing: no build, no registration, no removal. The package
+# build and its local registration are carried by the packages phase above.
+report_pi_stats() {
+  local built detail
+  if [ "${USAGE_STATS:-0}" -ne 1 ]; then
+    detail="usage statistics is opt-in; rerun setup with --usage-stats to install, build and register packages/pi-stats"
+    if package_source_present "packages/pi-stats"; then
+      detail="$detail (the current registration and its database are left untouched)"
+    fi
+    record_cap pi-stats manual "$detail" ""
+    return 0
+  fi
+  built=$(cap_status pkg-pi-stats)
+  if package_source_present "packages/pi-stats"; then
+    case "$built" in
+      installed) record_cap pi-stats installed "built and registered $REPO_ROOT/packages/pi-stats by this run" "" ;;
+      ready) record_cap pi-stats ready "build current; checkout path registered in $AGENT_DIR/settings.json" "" ;;
+      manual) record_cap pi-stats manual "registered; dependencies and build are not current (see pkg-pi-stats)" "" ;;
+      *) record_cap pi-stats manual "registered, but this run did not prepare the build; rerun setup --usage-stats" "" ;;
+    esac
+    return 0
+  fi
+  if [ "$NO_CONFIG" = 1 ]; then
+    record_cap pi-stats manual "config writes disabled; add $REPO_ROOT/packages/pi-stats to $AGENT_DIR/settings.json" ""
+  else
+    record_cap pi-stats manual "packages/pi-stats is not registered in $AGENT_DIR/settings.json; see the packages row" ""
+  fi
+}
+
+# npm:@narumitw/pi-usage is a third-party entry Pi installs itself. Setup only
+# adds that entry for a run that opted in, and only when no entry for the package
+# name exists: a bare, pinned or filtered existing entry is preserved exactly.
+register_pi_usage() {
+  local npm_source="npm:@narumitw/pi-usage"
+  local result_file="$LOG_DIR/register-usage-result.txt"
+  local list_log="$LOG_DIR/pi-list-usage.txt" detail
+  if [ "${USAGE_STATS:-0}" -ne 1 ]; then
+    detail="usage statistics is opt-in; --usage-stats registers $npm_source"
+    if package_source_present "@narumitw/pi-usage"; then
+      detail="$detail (the current entry and $AGENT_DIR/pi-usage.json are left untouched)"
+    fi
+    record_cap pi-usage manual "$detail" ""
+    return 0
+  fi
+  if [ "$NO_CONFIG" = 1 ]; then
+    record_cap pi-usage manual "config writes disabled; run pi install $npm_source" ""
+    return 0
+  fi
+  if [ "$MODE" = check ]; then
+    if package_source_present "@narumitw/pi-usage"; then
+      record_cap pi-usage ready "$npm_source is registered; check mode made no changes" ""
+    else
+      record_cap pi-usage manual "run setup --usage-stats to register $npm_source" ""
+    fi
+    return 0
+  fi
+  mkdir -p "$AGENT_DIR" "$LOG_DIR"
+  if ! node "$REPO_ROOT/scripts/lib/setup/configure.mjs" packages \
+      --agent-dir "$AGENT_DIR" --stamp "$SETUP_STAMP" --summary-file "$result_file" \
+      --npm-source "$npm_source" >>"$LOG_DIR/configure.log" 2>&1; then
+    tail_log "$LOG_DIR/configure.log"
+    record_cap pi-usage failed "settings merge failed (see $LOG_DIR/configure.log)"
+    return 1
+  fi
+  if [ ! -f "$result_file" ] || { ! grep -q '^npm-added=1' "$result_file" && ! grep -q '^npm-present=1' "$result_file"; }; then
+    record_cap pi-usage failed "registration result was not reported (see $result_file)"
+    return 1
+  fi
+  # Verify that Pi reports the entry it now reads, not only that the file changed.
+  PI_CODING_AGENT_DIR="$AGENT_DIR" pi list --no-approve >"$list_log" 2>&1 || true
+  if ! grep -Fq "@narumitw/pi-usage" "$list_log"; then
+    tail_log "$list_log"
+    record_cap pi-usage manual "$npm_source is in $AGENT_DIR/settings.json but pi list did not report it (pi must be on PATH); see $list_log" ""
+    return 0
+  fi
+  if grep -q '^npm-added=1' "$result_file"; then
+    record_cap pi-usage installed "registered $npm_source in $AGENT_DIR/settings.json; Pi installs it on the next load" ""
+  else
+    record_cap pi-usage ready "$npm_source was already registered; left unchanged" ""
   fi
 }
 
@@ -1219,5 +1311,5 @@ report_manual_items() {
   else
     record_cap archify failed "bundled Archify runtime missing from pi-visuals"
   fi
-  record_cap optional-packages manual "pi-web-access and @narumitw/pi-usage are separate global packages; not installed by Astack"
+  record_cap optional-packages manual "pi-web-access is a separate global package; setup neither installs nor replaces it"
 }

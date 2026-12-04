@@ -50,12 +50,12 @@ The tables below list the current source-of-record surface: registered tool name
 
 ### External globally configured packages
 
-`pi-web-access` source is maintained in `packages/pi-web-access` as the existing third-party fork, distributed separately as `@abhishek944/pi-web-access` with an independent version starting at `0.1.0` and the standard Astack release workflow. See its [provenance and contribution contract](packages/pi-web-access/ASTACK.md). The current global npm installation is unchanged; setup does not replace it. `@narumitw/pi-usage` remains an external global package.
+`pi-web-access` source is maintained in `packages/pi-web-access` as the existing third-party fork, distributed separately as `@abhishek944/pi-web-access` with an independent version starting at `0.1.0` and the standard Astack release workflow. See its [provenance and contribution contract](packages/pi-web-access/ASTACK.md). The current global npm installation is unchanged; setup does not replace it. `@narumitw/pi-usage` remains a third-party global package: `setup --usage-stats` registers it only when the entry is absent, and a default run never installs, replaces or removes it.
 
 | Package | Runtime tools | Slash commands | Bundled skills | Notes and gates |
 |---|---|---|---|---|
 | `pi-web-access` (third-party fork) | `web_enable` (conditional loader), `web_search`, `source_check`, `fetch_content`, `get_search_content` | `/websearch`, `/curator`, `/google-account`, `/search` | — | Default tool names; availability and names follow its own feature configuration and Pi dynamic-tool support. |
-| `@narumitw/pi-usage` | — | `/usage`, `/fast` | — | `/fast` applies only to compatible OpenAI Codex models. |
+| `@narumitw/pi-usage` | — | `/usage`, `/fast` | — | `/fast` applies only to compatible OpenAI Codex models. Registration is opt-in: `setup --usage-stats` adds the entry only when it is absent, and a default run leaves an existing entry and `pi-usage.json` untouched. |
 
 `pi-sandbox` was retired during the migration; see [MIGRATION.md](MIGRATION.md).
 
