@@ -1,6 +1,6 @@
 import { dirname, isAbsolute } from "node:path";
 import { Type } from "typebox";
-import { cleanupBrowserForTask, prepareBrowserMode, recordBrowserTerminal, resumeBrowserDescriptor } from "./browser.js";
+import { activateIsolatedBrowser, cleanupBrowserForTask, prepareBrowserMode, recordBrowserTerminal, resumeBrowserDescriptor } from "./browser.js";
 import { delegationAPI, requireMainWork } from "./delegation.js";
 import { focusTerminal } from "./focus.js";
 import { app, cliText, hc, nameWorkerTab, object, TERMINAL_ID, terminalTab } from "./herdr.js";
@@ -156,6 +156,12 @@ export function registerAgentTools(pi) {
                     throw new Error("Update pi-loop-monitor: MonitorCreate must wait for and report a ready Core subscription; the unverified monitor was stopped.");
                 }
                 handles.monitorId = watched.monitorId;
+                if (params.browser?.mode === "isolated" && params.browser.foreground === true) {
+                    phase = "browser-activation";
+                    if (browserDescriptor.browserPid === undefined)
+                        throw new Error("The foreground browser has no process ID.");
+                    await activateIsolatedBrowser(resolvedTaskDir, browserDescriptor.browserPid, ctx.cwd, signal);
+                }
                 phase = "link";
                 tasks.attach(ctx, { workId: params.workId, taskId: params.taskId, terminalId, monitorId: watched.monitorId, reportPath });
                 return result("AgentCreate", { status: "ready", ...handles, browser: browserDescriptor, presented: parentTab !== undefined, presentRequested: params.present === true,
@@ -265,6 +271,12 @@ export function registerAgentTools(pi) {
                     terminalId: params.terminalId, taskId: params.taskId, onSignal: params.onSignal, ...(params.onDone === undefined ? {} : { onDone: params.onDone }),
                 }, signal);
                 handles.monitorId = subscription.monitorId;
+                if (browser?.mode === "isolated" && browser.foreground === true) {
+                    phase = "browser-activation";
+                    if (browser.browserPid === undefined)
+                        throw new Error("The foreground browser has no process ID.");
+                    await activateIsolatedBrowser(taskDir, browser.browserPid, ctx.cwd, signal);
+                }
                 phase = "link";
                 tasks.attach(ctx, { workId: params.workId, taskId: params.taskId, terminalId: params.terminalId, monitorId: subscription.monitorId, reportPath: timing.reportPath });
                 return result("AgentResume", {

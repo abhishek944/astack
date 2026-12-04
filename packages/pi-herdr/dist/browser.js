@@ -194,6 +194,7 @@ function describeManifest(taskDir, manifest) {
     return {
         mode: "isolated",
         status: manifest.status === "ready" ? "ready" : "partial",
+        ...(manifest.foreground === true ? { foreground: true } : {}),
         serverName: manifest.serverName,
         manifestPath: manifestPath(taskDir),
         profileDir: manifest.profileDir,
@@ -230,6 +231,7 @@ async function readManifest(path) {
     }
     return {
         version: 2, mode: "isolated", status: record.status,
+        ...(record.foreground === true ? { foreground: true } : {}),
         sessionId: record.sessionId, workId: record.workId, taskId: record.taskId,
         ...(typeof record.terminalId === "string" ? { terminalId: record.terminalId } : {}),
         serverName: record.serverName, browserUseBinary: record.browserUseBinary,
@@ -476,6 +478,7 @@ async function provisionIsolated(input) {
     const owner = { version: 2, sessionId, workId, taskId };
     const manifest = {
         version: 2, mode: "isolated", status: "partial",
+        ...(input.foreground === true ? { foreground: true } : {}),
         sessionId, workId, taskId, serverName: server,
         browserUseBinary, chromiumBinary,
         profileDir: join(root, "profile"),
@@ -517,10 +520,6 @@ async function provisionIsolated(input) {
     let endpoint;
     try {
         endpoint = await Promise.race([waitForDevTools(manifest.profileDir, pid, signal), failed]);
-        if (input.foreground && process.platform === "darwin") {
-            // Address only the process we just started, not every window of the same app.
-            await run("/usr/bin/osascript", ["-e", `tell application "System Events" to set frontmost of first application process whose unix id is ${pid} to true`], process.env, root, signal);
-        }
     }
     catch (error) {
         await stopProcessGroup(pid);
@@ -582,6 +581,39 @@ async function prepareRunning(pi, cwd) {
         assignmentNote: `Browser mode: running. Use the already configured Browser Use MCP (${list}) through codemode. This reaches the user's own browser, so its tabs, cookies and logins are live user data: confirm the exact browser and that live access is authorized before the first navigation, and stop if either is unclear. Never switch profiles, start a second browser, open a new signed-in session, or read credentials. No isolated browser or profile was provisioned and this mode never falls back to one.`,
         workerArgs: [],
     };
+}
+export async function activateIsolatedBrowser(taskDir, pid, cwd, signal) {
+    if (process.platform !== "darwin")
+        return;
+    const manifest = await readManifest(manifestPath(taskDir));
+    if (!manifest)
+        throw new Error("The foreground browser manifest is missing.");
+    assertOwnedManifest(taskDir, manifest);
+    if (manifest.browserPid !== pid || !(await provesOwnedBrowser(manifest, pid)))
+        throw new Error("The foreground browser process could not be proven task-owned.");
+    // DevTools readiness is not AppKit launch/activation readiness. Address the exact
+    // instance (other workers share its bundle), then wait for the observable result.
+    // run() bounds this helper and propagates cancellation; no focus retries continue
+    // after creation, so later user focus changes are never fought.
+    const script = `
+ObjC.import("AppKit");
+ObjC.import("CoreGraphics");
+const pid = ${pid};
+const app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(pid);
+if (app.isNil()) throw new Error("The browser application is missing.");
+function advance() {
+  if (app.terminated) throw new Error("The browser application exited.");
+  $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.1));
+}
+while (!app.finishedLaunching) advance();
+if (!app.activateWithOptions($.NSApplicationActivateAllWindows)) throw new Error("Browser activation was refused.");
+function visibleWindow() {
+  const windows = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(1 | 16, 0)));
+  return windows.some(window => window.kCGWindowOwnerPID === pid && window.kCGWindowLayer === 0 && window.kCGWindowIsOnscreen);
+}
+do { advance(); } while (!app.active || app.hidden || !visibleWindow());
+`;
+    await run("/usr/bin/osascript", ["-l", "JavaScript", "-e", script], process.env, cwd, signal);
 }
 export async function prepareBrowserMode(input) {
     if (input.mode === "running")

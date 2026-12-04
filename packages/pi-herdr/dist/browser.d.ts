@@ -13,6 +13,7 @@ export interface BrowserDescriptor {
     runtimeDir?: string;
     browserPid?: number;
     cdpUrl?: string;
+    foreground?: boolean;
     ambiguity?: boolean;
 }
 interface PreparedBrowser {
@@ -20,6 +21,7 @@ interface PreparedBrowser {
     assignmentNote: string;
     workerArgs: string[];
 }
+export declare function activateIsolatedBrowser(taskDir: string, pid: number, cwd: string, signal?: AbortSignal): Promise<void>;
 export declare function prepareBrowserMode(input: {
     pi: ExtensionAPI;
     cwd: string;
