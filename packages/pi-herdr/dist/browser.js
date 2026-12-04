@@ -517,6 +517,10 @@ async function provisionIsolated(input) {
     let endpoint;
     try {
         endpoint = await Promise.race([waitForDevTools(manifest.profileDir, pid, signal), failed]);
+        if (input.foreground && process.platform === "darwin") {
+            // Address only the process we just started, not every window of the same app.
+            await run("/usr/bin/osascript", ["-e", `tell application "System Events" to set frontmost of first application process whose unix id is ${pid} to true`], process.env, root, signal);
+        }
     }
     catch (error) {
         await stopProcessGroup(pid);
