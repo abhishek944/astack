@@ -416,8 +416,8 @@ write_env_file() {
   if [ "$MODE" = check ]; then
     if [ -f "$env_file" ]; then
       recorded=$(sed -n 's/^export ASTACK_BROWSER="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$env_file" 2>/dev/null | head -n 1)
-      if [ -n "$recorded" ] && [ "$recorded" != "${BROWSER:-aside}" ]; then
-        record_cap env-file manual "$env_file records browser backend $recorded; rerun setup to record ${BROWSER:-aside}" ""
+      if [ -n "$recorded" ] && [ "$recorded" != "${BROWSER:-browser-use}" ]; then
+        record_cap env-file manual "$env_file records browser backend $recorded; rerun setup to record ${BROWSER:-browser-use}" ""
       else
         record_cap env-file ready "source $env_file in a new shell" ""
       fi
@@ -433,7 +433,7 @@ write_env_file() {
     printf 'export ASTACK_HOME="%s"\n' "$ASTACK_HOME"
     printf 'export PATH="%s:$HOME/.local/bin:$PATH"\n' "$ASTACK_BIN"
     printf '# Browser backend selected with --browser; scripts/check-repo.sh reads it.\n'
-    printf 'export ASTACK_BROWSER="%s"\n' "${BROWSER:-aside}"
+    printf 'export ASTACK_BROWSER="%s"\n' "${BROWSER:-browser-use}"
   } >"$tmp"
   if [ -f "$env_file" ] && cmp -s "$tmp" "$env_file"; then
     rm -f "$tmp"
@@ -608,14 +608,15 @@ register_packages() {
 }
 
 skill_without_list() {
+  # Browser Use is the only managed backend, so a skipped browser phase excludes
+  # only the browser skill. Computer use is opt-in, so its skill joins the managed
+  # set only when the host selected it; an existing copy is never removed here.
   if [ "${BROWSER_SKIPPED:-0}" -eq 1 ]; then
-    printf 'aside-browser'
-    return 0
+    printf 'browser-use\n'
   fi
-  case "${BROWSER:-aside}" in
-    browser-use|none) printf 'aside-browser' ;;
-    aside|both) : ;;
-  esac
+  if [ "${COMPUTER_USE:-0}" -ne 1 ]; then
+    printf 'computer-use\n'
+  fi
 }
 
 selected_skill_total() {
@@ -639,11 +640,14 @@ install_skills() {
     record_cap shared-skills failed "shared installer missing"
     return 1
   fi
-  selection=${BROWSER:-aside}
+  selection=${BROWSER:-browser-use}
   if [ "${BROWSER_SKIPPED:-0}" -eq 1 ]; then
-    selection=none
+    selection=browser-use
   fi
   installer_args=(--skip-conflicts --browser "$selection")
+  if [ "${COMPUTER_USE:-0}" -eq 1 ]; then
+    installer_args+=(--computer-use)
+  fi
   for w in $(skill_without_list); do
     installer_args+=(--without "$w")
   done
@@ -911,33 +915,44 @@ ensure_chrome() {
   record_cap chrome manual "binary present but not runnable: $CHROME_PROBE_OUTPUT; install missing shared libraries with the detected package manager" ""
 }
 
-aside_browser_skill_present() {
-  [ -s "$HOME/.agents/skills/aside-browser/SKILL.md" ]
+browser_use_skill_present() {
+  [ -s "$HOME/.agents/skills/browser-use/SKILL.md" ]
 }
 
-aside_cli_note() {
-  if have aside; then
-    record_cap aside-cli ready "Aside CLI present; setup never launches, logs in, updates or registers MCP" "$(tool_version aside --version)"
+# Browser Use is the only browser backend. Setup reports the CLI it finds and
+# never installs it, launches a browser, signs in to Cloud or registers an MCP
+# server; the pins live in SETUP.md and the browser-use skill.
+browser_use_cli_note() {
+  if have browser-use; then
+    record_cap browser-use-cli ready "Browser Use CLI present; setup never launches a browser, signs in to Cloud or registers MCP" "$(tool_version browser-use --version)"
   else
-    record_cap aside-cli manual "Aside CLI not on PATH; install Aside and run 'aside guide' before browser work" ""
+    record_cap browser-use-cli manual "Browser Use CLI not on PATH; install it with uv tool install 'browser-use==1.0.9' before browser work" ""
   fi
 }
 
+# The managed desktop automation skill is opt-in with the rest of computer use.
+# This row reports the selection; the shared-skill phase does the installing.
+report_computer_use_skill() {
+  if [ "${COMPUTER_USE:-0}" -ne 1 ]; then
+    record_cap computer-use-skill manual "computer use is opt-in; --computer-use installs and verifies the managed computer-use skill (an existing copy is left untouched)" ""
+    return 0
+  fi
+  if [ -s "$HOME/.agents/skills/computer-use/SKILL.md" ]; then
+    record_cap computer-use-skill ready "managed computer-use skill present; installed with the selected shared skills" ""
+  else
+    record_cap computer-use-skill manual "computer use is selected but the managed skill is not installed; rerun setup so the shared-skill phase installs it" ""
+  fi
+  return 0
+}
+
 ensure_browser_skill() {
-  record_cap browser ready "selected backend: ${BROWSER:-aside} (${BROWSER_SELECTION_NOTE:-default})" ""
-  case "${BROWSER:-aside}" in
-    aside|both)
-      aside_cli_note
-      if aside_browser_skill_present; then
-        record_cap browser-skill ready "managed aside-browser skill present; installed with the selected shared skills" ""
-      else
-        record_cap browser-skill manual "aside-browser is selected but not installed; rerun setup so the shared-skill phase installs the bundled skill" ""
-      fi
-      ;;
-    browser-use|none)
-      record_cap browser-skill manual "no managed browser skill is provisioned for ${BROWSER:-aside}" ""
-      ;;
-  esac
+  record_cap browser ready "backend: ${BROWSER:-browser-use} (${BROWSER_SELECTION_NOTE:-default})" ""
+  browser_use_cli_note
+  if browser_use_skill_present; then
+    record_cap browser-skill ready "managed browser-use skill present; installed with the selected shared skills" ""
+  else
+    record_cap browser-skill manual "browser-use is selected but not installed; rerun setup so the shared-skill phase installs the managed skill" ""
+  fi
   return 0
 }
 

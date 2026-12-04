@@ -41,9 +41,9 @@ These steps grant no extra authority. A local `npm publish`, a long-lived token,
 
 ## Publisher authentication
 
-Trusted-publisher setup runs in the user's own already running signed-in browser through the `aside-browser` skill. Confirm that browser is attached and resolve the exact account and package page before changing anything; a browser you cannot attach is a user handoff, not a reason to launch a separate one. When several profiles are connected, ask which account to use through a decision page instead of guessing.
+Trusted-publisher setup runs in the user's own already running signed-in browser through the `browser-use` skill's live mode. Confirm that browser is attached and resolve the exact account and package page before changing anything; a browser you cannot attach is a user handoff, not a reason to launch a separate isolated browser. When several profiles could apply, ask which account to use through a decision page instead of guessing.
 
-When this work is delegated, attach the worker to that same browser instead of letting it provision a fresh profile: call `AgentCreate` with `browser: { mode: 'running' }` from a session whose Browse MCP is already connected. Running mode reuses the connected browser and never falls back, so a worker that cannot reach it must report that plainly rather than quietly continuing in an isolated profile.
+When this work is delegated, attach the worker to that same browser instead of letting it provision a fresh profile: call `AgentCreate` with `browser: { mode: 'running' }` from a session whose Browser Use MCP server is already connected. Running mode reuses that configured server and never falls back, so a worker that cannot reach the live browser must report that plainly rather than quietly continuing in an isolated profile.
 
 npm raises a real security-key prompt while saving an entry, and the agent must never receive a password, OTP, recovery code, or token. Treat each prompt as a handoff rather than a blocker:
 

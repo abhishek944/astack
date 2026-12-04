@@ -15,8 +15,6 @@ interface DelegationAPI {
   inspect(ctx: ExtensionContext, input: Assignment & { taskDir: string; reportPath: string }): Promise<TimingInspection>;
   attach(ctx: ExtensionContext, input: Assignment & { terminalId: string; monitorId: string; reportPath: string }): void;
   detach(ctx: ExtensionContext, input: { terminalId: string }): void;
-  bindWorktree(ctx: ExtensionContext, input: Assignment & { worktree: string }): void;
-  getWorktree(ctx: ExtensionContext, input: Assignment): string | undefined;
   discardUnstarted(ctx: ExtensionContext, input: Assignment & { reportPath: string }): Promise<void>;
   authorizeWorker(ctx: ExtensionContext, input: { taskId?: string; terminalId: string; action: "send" | "close-request" | "cleanup"; turn?: number }): void;
 }
@@ -57,16 +55,6 @@ export function registerDelegationBridge(pi: ExtensionAPI, state: TaskState): vo
           return;
         }
         if (todo.status !== "active" && todo.status !== "blocked") throw new Error("Worker messages require an active or blocked task.");
-      },
-      getWorktree(ctx, input) {
-        const todo = assignment(ctx, input);
-        if (todo.status !== "active") throw new Error("Delegation requires an active task.");
-        return todo.worktree;
-      },
-      bindWorktree(ctx, input) {
-        const todo = assignment(ctx, input);
-        if (todo.status !== "active") throw new Error("Delegation requires an active task.");
-        state.setWorktree(input.taskId, input.worktree);
       },
       async discardUnstarted(ctx, input) {
         const todo = assignment(ctx, input);

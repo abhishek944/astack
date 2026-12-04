@@ -1,6 +1,6 @@
 {
   "name": "@abhishek944/pi-schedulers",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Scheduled prompt runs for Pi, presented and hosted by the Herdr desktop app.",
   "license": "MIT",
   "publishConfig": {

@@ -6,12 +6,13 @@ export interface AgentBrowserSelection {
 export interface BrowserDescriptor {
     mode: AgentBrowserMode;
     status: "ready" | "partial" | "reused" | "cleaned";
-    headless?: boolean;
     serverName?: string;
     serverNames?: string[];
     manifestPath?: string;
-    relayPort?: number;
-    relayInstanceId?: string;
+    profileDir?: string;
+    runtimeDir?: string;
+    browserPid?: number;
+    cdpUrl?: string;
     ambiguity?: boolean;
 }
 interface PreparedBrowser {
@@ -27,10 +28,11 @@ export declare function prepareBrowserMode(input: {
     taskId: string;
     taskDir: string;
     mode?: AgentBrowserMode;
+    foreground?: boolean;
     signal?: AbortSignal;
 }): Promise<PreparedBrowser>;
 export declare function recordBrowserTerminal(taskDir: string, terminalId: string): Promise<void>;
 export declare function resumeBrowserDescriptor(taskDir: string): Promise<BrowserDescriptor | undefined>;
-export declare function cleanupBrowserForTask(cwd: string, taskDir: string, expectedTerminalId?: string): Promise<BrowserDescriptor | undefined>;
-export declare function cleanupBrowser(cwd: string, manifestPathInput: string, expectedTerminalId?: string): Promise<BrowserDescriptor>;
+export declare function cleanupBrowserForTask(taskDir: string, expectedTerminalId?: string): Promise<BrowserDescriptor | undefined>;
+export declare function cleanupBrowser(manifestPathInput: string, expectedTerminalId?: string): Promise<BrowserDescriptor>;
 export {};

@@ -30,8 +30,7 @@ export type ThinkingLevel = (typeof THINKING_LEVELS)[number];
 
 export type Workspace =
   | { mode: "root" }
-  | { mode: "existing"; path: string }
-  | { mode: "worktree"; baseBranch: string };
+  | { mode: "existing"; path: string };
 
 export interface Task {
   /** Also the file name; immutable for the life of the task. */
@@ -155,20 +154,15 @@ export interface TaskInvalid {
 
 function workspaceError(value: unknown): { errors: TaskErrors } | { workspace: Workspace } {
   if (!value || typeof value !== "object") return { errors: { workspace: "Choose where the run works." } };
-  const candidate = value as { mode?: unknown; path?: unknown; baseBranch?: unknown };
+  const candidate = value as { mode?: unknown; path?: unknown };
   if (candidate.mode === "root") return { workspace: { mode: "root" } };
   if (candidate.mode === "existing") {
     const path = absolutePath(candidate.path);
     return path
       ? { workspace: { mode: "existing", path } }
-      : { errors: { workspace: "Give the existing worktree an absolute path." } };
+      : { errors: { workspace: "Give the existing folder an absolute path." } };
   }
-  if (candidate.mode === "worktree") {
-    const base = typeof candidate.baseBranch === "string" ? candidate.baseBranch.trim() : "";
-    if (FLAG_LIKE.test(base)) return { errors: { workspace: "The base branch cannot start with a dash." } };
-    return { workspace: { mode: "worktree", baseBranch: base || "HEAD" } };
-  }
-  return { errors: { workspace: "Choose root, an existing worktree, or a new worktree." } };
+  return { errors: { workspace: "Choose the project folder or an existing folder." } };
 }
 
 /**
@@ -268,10 +262,11 @@ function taskProblem(task: Partial<Task>): string | null {
   if (typeof task.prompt !== "string" || task.prompt === "") return "no prompt";
   if (typeof task.enabled !== "boolean") return "no enabled flag";
   if (!absolutePath(task.folder)) return "no absolute folder";
-  const workspace = task.workspace as Workspace | undefined;
-  if (!workspace || !["root", "existing", "worktree"].includes(workspace.mode)) return "no workspace";
-  if (workspace.mode === "existing" && !absolutePath((workspace as { path?: string }).path))
-    return "no existing worktree path";
+  const workspace = task.workspace as { mode?: unknown; path?: unknown } | undefined;
+  if (workspace?.mode === "worktree") return "this schedule used the removed new-worktree mode; recreate it with the project folder or an existing folder";
+  if (!workspace || (workspace.mode !== "root" && workspace.mode !== "existing")) return "no workspace";
+  if (workspace.mode === "existing" && !absolutePath(workspace.path))
+    return "no existing folder path";
   const problems = scheduleError(task.schedule);
   if (problems) return problems;
   if (!Array.isArray(task.tools) || task.tools.length === 0) return "no tool allowlist";

@@ -48,7 +48,7 @@ export function deriveTaskDir(request: TaskDirRequest): string {
   const base = resolve(cwd, parentTaskDir);
   const relativeBase = relative(varRoot, base);
   if (!relativeBase || relativeBase === ".." || relativeBase.startsWith(`..${sep}`) || isAbsolute(relativeBase)) {
-    throw new Error("parentTaskDir must remain below this worktree's var/ directory.");
+    throw new Error("parentTaskDir must remain below this checkout's var/ directory.");
   }
   const baseSessionId = basename(dirname(dirname(base)));
   const baseWorkId = basename(dirname(base));

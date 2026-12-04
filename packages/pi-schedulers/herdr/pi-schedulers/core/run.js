@@ -1,7 +1,5 @@
 /** The space runs are adopted into. */
 export const SCHEDULERS_SPACE = "Schedulers";
-/** Herdr's own worktree root (`mods/worktree/main.js`: `${home}/.herdr/worktrees`). */
-export const WORKTREE_ROOT = ".herdr/worktrees";
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 function stamp(now) {
     const date = new Date(now);
@@ -55,20 +53,9 @@ export function runTerminalName(taskName, runId) {
 export function runTabName(taskName, now) {
     return `${taskName} · ${shortDate(now)} ${clock(now)}`;
 }
-export function worktreeBranch(taskName, runId) {
-    return `schedulers/${clampSlug(taskName, 32)}-${runId.slice(-8)}`;
-}
-/** Mirror's Herdr's own worktree folder naming, so checkouts sit side by side. */
-export function worktreeSlug(branch) {
-    return branch.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
-}
 export function repoName(folder) {
     const parts = folder.split(/[\\/]+/).filter(Boolean);
     return parts[parts.length - 1] ?? "repo";
-}
-/** Relative to the Herdr home's parent (the user's home). */
-export function worktreePath(repo, branch) {
-    return `${WORKTREE_ROOT}/${worktreeSlug(repo)}/${worktreeSlug(branch)}`;
 }
 /**
  * A fresh independent Pi using its normal configured tools, extensions, MCP and trust.

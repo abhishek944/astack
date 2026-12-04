@@ -29,13 +29,12 @@ The `agent-review`, `no-unit-tests`, `no-arbitrary-limits` and `ui-ux-testing` s
 - External reference: the optional `principle-encode-lessons-in-structure` pointer links to the verified canonical file at `08bd59b37834550f5e8fa0bb5e8852204a7534cf` instead of naming an unbundled local skill.
 - Adaptations: removed Cursor-only `paths` frontmatter and `disable-model-invocation` so Pi's description-based routing can load the skill for `.ts`/`.tsx` work; bundled the upstream `principle-type-system-discipline` and `principle-boundary-discipline` skills under `references/` and updated references to those local files; converted the optional `encode-lessons-in-structure` pointer to its pinned upstream Markdown URL. Rule text and examples are otherwise unchanged.
 
-## aside-browser
+## browser-use
 
-- Covered files: `skills/aside-browser/`
-- Upstream: Aside vendor CLI skill entry point (`aside guide` reports `Skill version 4`)
-- Supplied: one `SKILL.md` file. The vendor entry point is retained unchanged, with a clearly labeled `## Astack notes (not vendor text)` section appended for this repository; SHA-256 `0997a27d953035335f52da8aa7b9de0ba753c0cdf73d502890a7ac45436b0b0e`
-- License: the supplied entry point carries no license text; upstream terms remain with Aside.
-- Notes: the file contains no code. It directs the agent to run `aside guide` before browser work and to ask before installing or updating the Aside CLI. The appended Astack notes add account and profile targeting, documented-API, verification and user-browser-safety guidance from this repository's review; they are not vendor text.
+- Covered files: `skills/browser-use/`
+- Upstream tool: [browser-use/browser-use](https://github.com/browser-use/browser-use), CLI 1.0.9 with browser-harness 0.1.13
+- License: the skill text is original Astack content, not copied upstream skill material. Browser Use itself is an external prerequisite installed separately, and its own license and notices stay with that installation.
+- Notes: the file contains no vendor text and no code. It documents the exact install pin, the local-first default, the difference between a task-owned isolated browser and the user's signed-in browser, the `BH_*`/`BU_*` state and endpoint variables, and the verification and credential rules this repository requires.
 
 ## Caveman-derived brevity guidance
 

@@ -28,11 +28,6 @@ export interface DelegationAPI {
     detach(ctx: ExtensionContext, input: {
         terminalId: string;
     }): void;
-    /** Available when pi-tasks supports persisted worktree assignments. */
-    bindWorktree?(ctx: ExtensionContext, input: Assignment & {
-        worktree: string;
-    }): void;
-    getWorktree?(ctx: ExtensionContext, input: Assignment): string | undefined;
     discardUnstarted?(ctx: ExtensionContext, input: Assignment & {
         reportPath: string;
     }): Promise<void>;

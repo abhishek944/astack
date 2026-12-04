@@ -118,7 +118,6 @@ function validate(value, sessionId) {
   for (const todo of value.todos) {
     if (!object(todo) || !/^T[1-9][0-9]*$/.test(todo.taskId) || tasks.has(todo.taskId) || !works.has(todo.workId)
       || !text(todo.taskName) || !text(todo.taskInfo) || !STATUSES.includes(todo.status)
-      || (todo.worktree !== undefined && (typeof todo.worktree !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(todo.worktree)))
       || (todo.blockedReason != null && typeof todo.blockedReason !== "string")
       || (todo.dependentOn !== undefined && (todo.status !== "blocked" || !DEPENDENCIES.includes(todo.dependentOn)))
       || (todo.blockedAt !== undefined && (todo.status !== "blocked" || !number(todo.blockedAt)))

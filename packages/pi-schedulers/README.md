@@ -22,8 +22,8 @@ Closing the window does not stop runs; quitting the app does. See
   task's schedule, next run, last status and
   error, plus **Run now**, **Edit**, **Pause/Resume**, **Delete** and
   **Open run**.
-- An editor inside that panel: name, prompt, folder, workspace (project folder, existing
-  worktree, or a new worktree with a base branch), interval or fixed local time
+- An editor inside that panel: name, prompt, folder, workspace (project folder or an
+  existing folder), interval or fixed local time
   with weekday buttons, real searchable configured-model and thinking dropdowns,
   and Enabled as the final fifth point on a continuous planning rail. Cancel returns to the
   list without saving; switching to Files/Changes keeps an unfinished draft.
@@ -57,14 +57,13 @@ Required: `name`, `prompt`, `schedule`. Schedule is either
 (local time; Sunday is 0, omitted/empty means daily) or
 `{type: "interval", everyMinutes: 0.5}` (positive, including fractions).
 Optional: `folder` (absolute, defaults to Pi cwd), `workspace` (defaults to
-`{mode: "root"}`; also `{mode: "existing", path: "/absolute/checkout"}` or
-`{mode: "worktree", baseBranch: "main"}`), `model`/`thinking` (Pi defaults),
-and `enabled` (true). New worktree destinations are generated at dispatch,
-not during preview; interval next-run previews are estimates recalculated at save.
+`{mode: "root"}`; also `{mode: "existing", path: "/absolute/folder"}`),
+`model`/`thinking` (Pi defaults), and `enabled` (true). Interval next-run
+previews are estimates recalculated at save.
 
 Creation saves only the definition through the existing transactional store. It
-does not execute the prompt, create a worktree, install the mod, request run-now,
-or grant project trust/authentication. Enabled definitions can dispatch when
+does not execute the prompt, install the mod, request run-now, or grant project
+trust/authentication. Enabled definitions can dispatch when
 due while Herdr runs. After updating both packages, reload Pi when safe; do not
 reload while preserving an unsaved native scheduler form.
 
@@ -158,9 +157,10 @@ trust decisions or changes global defaults. Normal Pi authentication and custom
 extension trust policies remain in force; all tools does not mean bypassing
 those boundaries.
 
-Worktrees are created with `git worktree add -b schedulers/<task>-<id>` under
-`~/.herdr/worktrees/<repo>/<branch>`, the same root Herdr's own worktree mod
-uses. Successful worktrees are never deleted.
+Runs start in the project folder or in an existing folder you name. The
+scheduler never creates a checkout. A stored definition that still carries the
+removed new-worktree workspace mode is reported as unreadable and left in place;
+recreate it with the project folder or an existing folder.
 
 The first time a run needs the Schedulers space it is created as an ordinary
 space (one shell tab named *Schedulers*); the run is only marked accepted once
@@ -225,8 +225,7 @@ mutation owns the task, while a prior request is pending, or when an unfinished
   selects a different home, and therefore a different store.
 - Scheduler management shares the native Files/Changes right panel; runs live
   in the Schedulers space. Closing or switching that panel does not stop the clock.
-- Bound-thread queueing, webhooks, retention policies and automatic worktree
-  cleanup are not implemented.
+- Bound-thread queueing, webhooks and retention policies are not implemented.
 
 See `docs/USAGE_GUIDE.md` for the day-to-day flow and `docs/REFERENCE.md` for
 the store format, CLI flags, concurrency rules and module boundaries.

@@ -26,28 +26,27 @@ The installer copies this repository's skills into the shared global `~/.agents/
 
 Use `./scripts/install.sh --skip-conflicts` when some managed skills are locally modified but you still want missing/non-conflicting managed skills installed. It leaves every conflicting directory untouched, installs only missing or already-compatible skills, and reports the preserved conflicts. The default still refuses to overwrite conflicts; `--force` remains the only replacement route, and `--force`/`--skip-conflicts` are mutually exclusive.
 
-The managed browser skills are `aside-browser` for the user's signed-in profile and `opencode-browse` for a task-owned isolated Browse MCP browser. The backend selection controls only `aside-browser`; `opencode-browse` is installed independently. `./scripts/install.sh` resolves the selection from `--browser`, then `$ASTACK_BROWSER`, then the recorded `$ASTACK_HOME/env.sh`, then `aside`. The retired `browser-use` skill and CLI are not installed; the legacy value omits the managed Aside skill. Pass `--browser aside` to install the managed Aside skill, or `--browser none` to omit it while retaining `opencode-browse`:
+The managed browser skill is `browser-use`, which covers the user's signed-in browser and a task-owned isolated browser behind one local-first policy. `./scripts/install.sh` resolves the backend from `--browser`, then `$ASTACK_BROWSER`, then the recorded `$ASTACK_HOME/env.sh`, then `browser-use`. Browser Use is the only backend, so `browser-use` is the only accepted value; a selection recorded by a removed backend is migrated forward with a notice instead of stranding the host:
 
 ```bash
-./scripts/install.sh --browser aside
-./scripts/install.sh --browser none
+./scripts/install.sh --browser browser-use
 ```
 
 `--without NAME` remains the generic explicit exclusion for any managed skill: the name is never installed, never reported as a conflict, and never removed implicitly. For example, `--without commit` excludes that skill on this host.
 
-`scripts/check-repo.sh` verifies the declared selection, so a deliberate omission is still checked instead of silently skipped. It reads `--browser aside|browser-use|both|none`, then `$ASTACK_BROWSER`, then the `ASTACK_BROWSER` line in `$ASTACK_HOME/env.sh`, then the `aside` default. With `aside` or `both` it verifies the managed `aside-browser` skill. With `browser-use` or `none` it omits `aside-browser` from the check and leaves an installed Aside copy untouched. All selections check `opencode-browse` unless the check is explicitly scoped to other skills. An installed copy of the retired `browser-use` skill or CLI is not part of this check.
+`scripts/check-repo.sh` reads `--browser browser-use`, then `$ASTACK_BROWSER`, then the `ASTACK_BROWSER` line in `$ASTACK_HOME/env.sh`, then the `browser-use` default. An explicit unsupported value is a usage error; a value recorded by a removed backend is reported and migrated forward, so a rerun on an old host still verifies the current skill set. It verifies the managed `browser-use` skill along with every other managed skill.
 
-By default it checks every managed skill and reports every mismatch before exiting 1. Each mismatch lists its differing relative paths with the reason (missing entry, content, executable mode, type or symlink target), using the same tree comparison as the installer. Pass repeatable `--skill NAME` options to check only named skills; the browser selection is still validated. A named skill must exist in the repository and must be selected by the browser backend when it is `aside-browser`. Usage errors exit 2, a clean check exits 0, and any mismatch or missing installed skill exits 1. The check requires `python3` for the shared tree comparison. This script checks installed/global equality only; `npm run check` runs the manifest verification first.
+By default it checks every managed skill and reports every mismatch before exiting 1. Each mismatch lists its differing relative paths with the reason (missing entry, content, executable mode, type or symlink target), using the same tree comparison as the installer. Pass repeatable `--skill NAME` options to check only named skills; the browser selection is still validated. A named skill must exist in the repository. Usage errors exit 2, a clean check exits 0, and any mismatch or missing installed skill exits 1. The check requires `python3` for the shared tree comparison. This script checks installed/global equality only; `npm run check` runs the manifest verification first.
 
 ```bash
 # Fast check of the skills changed in this task.
 ./scripts/check-repo.sh --skill implement --skill talk-human
 
 # The browser selection still has to agree with the named scope.
-./scripts/check-repo.sh --browser aside --skill aside-browser
+./scripts/check-repo.sh --browser browser-use --skill browser-use
 ```
 
-Astack's own `bash scripts/setup.sh --browser ...` selects the same way and records the choice in `env.sh`.
+Astack's own `bash scripts/setup.sh --browser browser-use` selects the same way and records the choice in `env.sh`.
 
 Restart Pi, or run `/reload` in an existing Pi session. See the official [skills documentation](https://pi.dev/docs/latest/skills) for Pi's discovery rules.
 
@@ -69,7 +68,7 @@ If you are updating from a version that included the retired `herdr-orchestrator
 rm -rf -- "$HOME/.agents/skills/herdr-orchestrator"
 ```
 
-The retired `browser-testing` policy is folded into `aside-browser` and `opencode-browse`. The installer does not remove its old global directory; inspect and back it up if modified, then remove `~/.agents/skills/browser-testing/` and reload Pi.
+The retired `browser-testing` policy is folded into `browser-use`. The installer does not remove its old global directory; inspect and back it up if modified, then remove `~/.agents/skills/browser-testing/` and reload Pi. The same applies to the retired `aside-browser` and `opencode-browse` skills, which Browser Use replaces: inspect and back up any local changes, then remove `~/.agents/skills/aside-browser/` and `~/.agents/skills/opencode-browse/` and reload Pi.
 
 If upgrading from `discuss` or `plainspoken-responses`, the installer does not remove their retired global directories. After inspecting and backing up any local changes, remove `~/.agents/skills/discuss/` and `~/.agents/skills/plainspoken-responses/` so Pi loads only `research` and `talk-human`. Reload Pi afterward.
 
@@ -88,10 +87,9 @@ If an installed skill was modified, uninstall refuses to remove it unless you ad
 
 | Skill | Purpose |
 | --- | --- |
-| `aside-browser` | Uses the user's signed-in Aside profile, with live `aside guide` instructions, context resolution, tab ownership and fresh verification. Selected with `--browser aside` or `--browser both`. |
-| `opencode-browse` | Uses a task-owned isolated Browse MCP browser provisioned by pi-herdr, with explicit tab ownership and fresh verification. Installed independently of the Aside selection. |
+| `browser-use` | Drives a browser through the Browser Use CLI or MCP server. Defaults to a local task-owned browser, reaches the user's signed-in session only with explicit live authorization, and verifies every action from fresh observations. |
 | `commit` | Creates local milestone commits for coherent, workable, owned changes after verification. `implement` discovers and invokes it automatically; it never pushes, merges, tags, or releases. |
-| `computer-use` | Operates desktop apps through local Cua Driver MCP with grounded input, screenshot forwarding, and verified outcomes. |
+| `computer-use` | Operates desktop apps through local Cua Driver MCP with grounded input, screenshot forwarding, and verified outcomes. Opt-in: installed only with `--computer-use`. |
 | `hindsight` | Uses Hindsight MCP memory with compact routine recall, project tags, safe retain, provenance checks, token-budget distinctions, and user-controlled deletion. |
 | `implement` | Coordinates every tracked Work with session/Work/Task artifact paths, self-versus-delegate decisions, checks, and proportionate review while preserving specialized scope. A UI-changing implementation also hands its changed surface to `ui-ux-testing` in fix-or-flag mode after functional verification, unless the user opted out or asked for read-only review. |
 | `page-performance` | Discovers and refreshes application pages, observes requests and load timings, investigates evidenced slowdowns, and verifies authorized fixes with comparable runtime evidence. |
@@ -106,7 +104,7 @@ If an installed skill was modified, uninstall refuses to remove it unless you ad
 | `ui-copy` | Writes and reviews interface text: cuts filler and restated labels while keeping required warnings, error text, labels and accessibility instructions. |
 | `typescript-best-practices` | Applies type-system rules to TypeScript work: discriminated unions, branded types, boundary validation, exhaustive variants, and schema-derived types. |
 
-These seventeen skills are the complete set this installer owns. The default `aside` selection installs all seventeen; `browser-use` and `none` omit `aside-browser`, for sixteen managed skills including `opencode-browse`. Generic `--without` exclusions still apply. Some skills depend on others by name; install the complete set rather than copying only `implement`.
+These sixteen skills are the complete set this installer owns. `browser-use` is the only browser backend, so the default installs fifteen; the sixteenth, `computer-use`, is opt-in behind `--computer-use` because desktop automation should never arrive unrequested. Generic `--without` exclusions still apply, and `--without computer-use` always wins over enabling it. Some skills depend on others by name; install the complete set rather than copying only `implement`.
 
 ### Package-owned skills
 
@@ -162,7 +160,7 @@ Edit `skills/model-routing-policy/SKILL.md` inside the installed pi-herdr packag
 
 ### Desktop computer use
 
-`computer-use` uses Pi's native MCP with an independently installed official [Cua Driver](https://cua.ai/docs/cua-driver/quickstart). It does not install a computer-use extension, replace Pi's model, or invoke another agent. On macOS, after reviewing and installing Driver and approving its OS permissions, run Astack setup or register its no-overlay launcher globally:
+`computer-use` uses Pi's native MCP with an independently installed official [Cua Driver](https://cua.ai/docs/cua-driver/quickstart). It does not install a computer-use extension, replace Pi's model, or invoke another agent. The skill is opt-in per invocation: `./scripts/install.sh` without a flag leaves it uninstalled and reports it `NOT SELECTED`, and Astack setup installs and verifies it only when that same command passes `--computer-use`. No recorded or exported value carries an earlier opt-in into a later run, so pass the flag again whenever the host should manage it. On macOS, after reviewing and installing Driver and approving its OS permissions, run `bash scripts/setup.sh --computer-use` or register its no-overlay launcher globally:
 
 ```bash
 pi mcp add cua-driver --exposure codemode -- /absolute/path/to/astack/scripts/mcp/cua-driver-macos /Applications/CuaDriver.app/Contents/MacOS/cua-driver
@@ -233,7 +231,7 @@ These skills apply across tasks, so each shared concern needs one owner. The own
 | Subagent model, thinking level and Fast mode | `model-routing-policy` | Subagents only; explicit user choices override its defaults. |
 | Read-only investigation and design options | `research`, `read-flows`, `design-council` | No production edits; planning does not authorize implementation. |
 | Unit tests and capacity limits | `no-unit-tests`, `no-arbitrary-limits` | Only the latest explicit user request permits unit tests; only verified platform/SDK constraints or explicit requests justify limits. |
-| Browser and desktop automation | `aside-browser`, `opencode-browse`, `computer-use` | Aside owns signed-in browser work, Browse MCP owns task-isolated browser work, and computer-use owns desktop apps. Each browser skill includes mode selection, safety and verification. |
+| Browser and desktop automation | `browser-use`, `computer-use` | Browser Use owns browser work, including the isolated-by-default and explicit live-access rules, and computer-use owns desktop apps. |
 
 ## Permission gates
 
@@ -247,7 +245,7 @@ Old policy files and review logs are not needed by the skills. Removing the exte
 
 ### Browser workflow tooling
 
-Signed-in browser work requires the Aside CLI and its live `aside guide`. For isolated work, pi-herdr provisions a separate Aside profile, bundled Browse connector extension and private relay for the worker; use the task-specific Browse MCP tools through codemode. The bundled extension is a connector, not the Browse CLI or MCP server. This repository no longer manages the retired `browser-use` skill. Neither skill installs its browser dependencies automatically.
+Browser work uses the `browser-use` CLI at an exact pin (see the skill). For isolated work, pi-herdr starts a task-owned headless Chromium on its own profile and registers a task-scoped Browser Use MCP server pinned to that browser's DevTools endpoint with `BU_CDP_WS`, so it never falls back to the user's own Chrome; use those tools through codemode. Signed-in work is opt-in: it needs remote debugging enabled in the user's own Chrome, which is the user's action, and it reaches every tab and cookie in that browser. Setup reports the CLI it finds and never installs it or signs in to Browser Use Cloud.
 
 ## Herdr Core setup
 

@@ -8,11 +8,14 @@ installed_root="$HOME/.agents/skills"
 # It comes from the caller, the environment, or the selection setup recorded in
 # the generated env file. Nothing is inferred from the OS or from installed state.
 browser_selection=""
+browser_explicit=0
+# Opt-in per invocation: only --computer-use on this run verifies it.
+computer_use=0
 requested_skills=()
 
 usage() {
   cat <<'EOF'
-Usage: scripts/check-repo.sh [--browser aside|browser-use|both|none] [--skill NAME]...
+Usage: scripts/check-repo.sh [--browser browser-use] [--computer-use] [--skill NAME]...
 
 Verifies that the managed skills selected for this host match the repository.
 Without --skill it checks every managed skill and reports every mismatch before
@@ -22,15 +25,19 @@ enforced. The comparison requires python3. This script checks installed/global
 equality only; run npm run check:manifest for the repository checksums and
 executable modes.
 
-  --browser BACKEND  Browser skill selection for this host (default: $ASTACK_BROWSER,
-                     else the ASTACK_BROWSER line in $ASTACK_HOME/env.sh, else
-                     aside). aside and both verify the managed aside-browser
-                     skill; browser-use and none do not verify aside-browser.
-                     All selections verify opencode-browse unless scoped out.
-                     Legacy values keep recorded hosts working.
+  --browser BACKEND  Browser backend for this host. Browser Use is the only one, so
+                     browser-use is the only accepted value; it defaults from
+                     $ASTACK_BROWSER, then the ASTACK_BROWSER line in
+                     $ASTACK_HOME/env.sh, then browser-use. A recorded value from a
+                     removed backend is migrated forward with a notice; an explicit
+                     unknown value is an error.
+  --computer-use     Also verify the managed computer-use skill. This run only: a
+                     flagless run reports it NOT SELECTED and leaves an installed
+                     copy untouched, even after an earlier opt-in, so no recorded or
+                     exported value can bring it back. An explicit --skill computer-use
+                     while it is not selected is a usage error.
   --skill NAME       Check only this managed skill. Repeatable. NAME must be a
-                     directory under skills/ and must be selected by the browser
-                     backend when it is aside-browser.
+                     directory under skills/.
 
 Exit status: 0 verified, 1 mismatch, 2 usage error.
 EOF
@@ -47,9 +54,14 @@ while [[ $# -gt 0 ]]; do
     --browser)
       [[ $# -ge 2 ]] || usage_error "--browser requires a value"
       browser_selection=$2
+      browser_explicit=1
       shift
       ;;
-    --browser=*) browser_selection=${1#--browser=} ;;
+    --browser=*)
+      browser_selection=${1#--browser=}
+      browser_explicit=1
+      ;;
+    --computer-use) computer_use=1 ;;
     --skill)
       [[ $# -ge 2 && -n $2 ]] || usage_error "--skill requires a non-empty skill name"
       requested_skills+=("$2")
@@ -65,31 +77,28 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 
+env_file="${ASTACK_HOME:-$HOME/.local/share/astack}/env.sh"
 if [[ -z $browser_selection ]]; then
   browser_selection=${ASTACK_BROWSER:-}
 fi
-if [[ -z $browser_selection ]]; then
-  env_file="${ASTACK_HOME:-$HOME/.local/share/astack}/env.sh"
-  if [[ -r $env_file ]]; then
-    browser_selection=$(sed -n 's/^export ASTACK_BROWSER="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$env_file" | head -n 1)
-  fi
+if [[ -z $browser_selection && -r $env_file ]]; then
+  browser_selection=$(sed -n 's/^export ASTACK_BROWSER="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$env_file" | head -n 1)
 fi
-browser_selection=${browser_selection:-aside}
+browser_selection=${browser_selection:-browser-use}
 
-case "$browser_selection" in
-  aside|browser-use|both|none) ;;
-  *) printf 'ERROR: unknown browser selection: %s (expected aside, both, none or legacy browser-use)\n' "$browser_selection" >&2; exit 2 ;;
-esac
+if [[ $browser_selection != browser-use ]]; then
+  if [[ $browser_explicit -eq 1 ]]; then
+    printf 'ERROR: unknown browser selection: %s (browser-use is the only backend)\n' "$browser_selection" >&2
+    exit 2
+  fi
+  printf 'NOTICE: recorded browser selection %s is no longer supported; verifying browser-use\n' "$browser_selection"
+  browser_selection=browser-use
+fi
 
-# The retired browser-use skill is no longer in the managed set. Legacy backend
-# names are accepted so recorded selections remain valid: aside and both select
-# the managed Aside skill; browser-use and none omit it. opencode-browse
-# remains selected independently for task-owned isolated browsing.
-browser_selected=()
-case "$browser_selection" in
-  aside|both) browser_selected=(aside-browser) ;;
-  browser-use|none) : ;;
-esac
+# Computer use is opt-in per invocation, so an unselected desktop automation skill
+# is reported and never verified or removed. An explicit request for it while it
+# is off is a usage conflict, not a silent pass.
+
 
 in_list() {
   local needle=$1 candidate
@@ -100,14 +109,7 @@ in_list() {
   return 1
 }
 
-is_browser_selected() {
-  in_list "$1" ${browser_selected[@]+"${browser_selected[@]}"}
-}
-
-
-# Build and validate the check scope before touching the installed tree. A named
-# browser skill outside the selected backend is a usage conflict, not a silent
-# pass: the browser selection still decides which browser skills this host owns.
+# Build and validate the check scope before touching the installed tree.
 scope=()
 if [[ ${#requested_skills[@]} -gt 0 ]]; then
   for name in ${requested_skills[@]+"${requested_skills[@]}"}; do
@@ -117,15 +119,13 @@ if [[ ${#requested_skills[@]} -gt 0 ]]; then
     if [[ ! -d "$repo_root/skills/$name" ]]; then
       usage_error "unknown managed skill: $name"
     fi
+    if [[ $name == computer-use && $computer_use -eq 0 ]]; then
+      usage_error "--skill computer-use conflicts with the opt-in computer-use selection; rerun with --computer-use"
+    fi
     if in_list "$name" ${scope[@]+"${scope[@]}"}; then
       continue
     fi
     scope+=("$name")
-  done
-  for name in ${scope[@]+"${scope[@]}"}; do
-    if [[ $name == aside-browser ]] && ! is_browser_selected "$name"; then
-      usage_error "--skill $name conflicts with --browser $browser_selection; $name is not selected"
-    fi
   done
 else
   for source_skill in "$repo_root"/skills/*; do
@@ -164,11 +164,11 @@ print_tree_line() {
 for name in ${scope[@]+"${scope[@]}"}; do
   source_skill="$repo_root/skills/$name"
   installed_skill="$installed_root/$name"
-  if [[ $name == aside-browser ]] && ! is_browser_selected "$name"; then
+  if [[ $name == computer-use && $computer_use -eq 0 ]]; then
     if [[ -e $installed_skill || -L $installed_skill ]]; then
-      printf 'NOT SELECTED: %s (--browser %s); installed copy left untouched\n' "$name" "$browser_selection"
+      printf 'NOT SELECTED: %s (computer use is opt-in); installed copy left untouched\n' "$name"
     else
-      printf 'NOT SELECTED: %s (--browser %s)\n' "$name" "$browser_selection"
+      printf 'NOT SELECTED: %s (computer use is opt-in)\n' "$name"
     fi
     continue
   fi

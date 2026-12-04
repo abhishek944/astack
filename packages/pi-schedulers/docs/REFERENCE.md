@@ -95,9 +95,9 @@ paths. One native helper consumes that boundary for the editor and for the
 actual prepared run folder before hc launch. Launch metadata reports whether
 normal discovery registered the boolean firstmate-worker flag; only then is
 --firstmate-worker passed. The existing per-task lock and failure transition
-own a failed preflight. New-worktree preparation still precedes this actual-
-destination check; a rejected preflight may leave the prepared checkout, just
-as any other pre-launch failure can.
+own a failed preflight. The actual-destination check happens after folder
+resolution and before launch, so a rejected preflight leaves no prepared
+checkout behind.
 
 Search only filters real metadata. Pi default is intentional, existing
 unavailable selections remain unchanged, and discovery never gates unrelated
@@ -116,7 +116,7 @@ fields are `name`, `prompt`, `schedule`; optional fields are `folder`, `workspac
 or other approval argument. Fixed times use local `HH:MM` with optional weekdays
 0–6; positive fractional `everyMinutes` intervals become the core's `everyMs`.
 Defaults are current Pi cwd, root workspace, Pi model/thinking and enabled true.
-Paths are checked/resolved read-only before preview; no worktree is provisioned.
+Paths are checked/resolved read-only before preview; nothing is created.
 
 The tool is registered hidden by default, with `defaultActive: false`. A live
 scheduler queries `pi-firstmate:mode:probe` synchronously for
@@ -146,7 +146,7 @@ Before preview, existing `buildTask` validates the definition. After human Creat
 the tool rechecks mode/abort then passes that same previewed task to `saveTask`.
 A narrow optional synchronous `saveTask` guard runs before I/O and before the
 atomic definition's temporary write and rename initiation. A rejection cleans up
-its existing lock/temp files; no schedule/worktree/job is created by a cancelled
+its existing lock/temp files; no schedule/job is created by a cancelled
 dialog. Once rename has been issued, a later mode change cannot atomically revoke
 that filesystem commit; state completion stays with the existing transaction.
 The scheduler returns only safe status/id text, not raw filesystem/auth errors or
@@ -170,8 +170,7 @@ dispatched when due by the existing Herdr clock.
   "enabled": true,
   "folder": "/Users/me/code/app",
   "workspace": { "mode": "root" }
-    // | { "mode": "existing", "path": "/abs/checkout" }
-    // | { "mode": "worktree", "baseBranch": "main" },
+    // | { "mode": "existing", "path": "/abs/folder" },
   "schedule": { "type": "interval", "everyMs": 2700000 }
     // | { "type": "fixed_time", "timeOfDay": "09:00", "weekdays": [1, 3] },
   "model": "openai-codex/gpt-6.1-sol",
@@ -205,7 +204,9 @@ dispatched when due by the existing Herdr clock.
   the schedule but could not update the state file, the dispatcher re-aims on
   its next load instead of firing at a stale instant.
 - `parseTask` and `parseState` are per file: one unreadable task is reported in
-  the dashboard and skipped, the rest keep working.
+  the dashboard and skipped, the rest keep working. A definition still carrying
+  the removed new-worktree workspace mode is reported this way and its file is
+  left untouched; recreate it with the project folder or an existing folder.
 
 ## Concurrency rules
 
@@ -254,8 +255,7 @@ dispatched when due by the existing Herdr clock.
    claim or claim-to-begin gap exists.
 6. `beginRun`: write `lastRunStatus = running` to this task's state file — the
    durable second guard.
-7. Prepare the folder: root, existing path, or `git worktree add -b
-   schedulers/<slug>-<id> ~/.herdr/worktrees/<repo>/<branch> <base>`. Inspect
+7. Prepare the folder: the project folder or the existing folder path. Inspect
    existing project trust and the supported First Mate marker for that actual
    destination. An unmet grant is an explicit pre-launch failure, not a prompt,
    silent resource stripping or an automatic trust grant.
@@ -281,9 +281,8 @@ dispatched when due by the existing Herdr clock.
 | `--interval <15m\|90s\|2h\|N>` | Interval; a bare number is minutes |
 | `--at <HH:MM>` | Fixed local time |
 | `--days <mon,tue\|1,3,5\|weekdays\|weekends\|daily>` | Weekday set for `--at` |
-| `--workspace root\|existing\|worktree` | Workspace mode |
-| `--existing <path>` | Checkout for `existing` |
-| `--base <branch>` | Base branch for `worktree` (default `main`, empty means `HEAD`) |
+| `--workspace root\|existing` | Workspace mode |
+| `--existing <path>` | Folder for `existing` |
 | `--model <provider/model[:thinking]>` | Pi model selection |
 | `--thinking <level>` | `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max` |
 | `--tools <a,b,...>` | Legacy stored metadata only; no effect on launch tool availability |
@@ -298,14 +297,14 @@ dispatched when due by the existing Herdr clock.
 | `core/schedule.ts` | Schedule shape validation, next-run math, 10 minute grace, labels | I/O, clock reads |
 | `core/model.ts` | Task/state types, the single validation boundary, per-file parse/serialize, the minimum Pi version | I/O |
 | `core/transitions.ts` | Pure state transitions, applied to current state under the task lock | I/O, timers, liveness inference |
-| `core/run.ts` | Run ids, session ids, Pi argv, `hc` adoption args, worktree branch/path | I/O |
+| `core/run.ts` | Run ids, session ids, Pi argv, `hc` adoption args | I/O |
 | `host/paths.ts` | App home and store locations | Other state |
 | `host/store.ts` | Listing and shared-lock task mutations; current-state save/change transitions | Timers, dispatch, owner-death inference |
 | `host/install.ts` | Mod assets, store directories, layout patch, legacy migration, `herdr-app check` | Starting anything |
 | `host/app.ts` | One question: is an app window reachable | Starting a window |
 | `host/cli.ts` | `pi-schedulers` command surface | Timers, dispatch |
 | `extension.ts` | `/schedulers` in Pi, run requests and scheduler tool registration | Timers, dispatch |
-| `create-tool.ts` / `create-confirmation.ts` | SchedulerCreate schema, mode checks, resolved human preview and confirmed definition authoring | Dispatch, worktree creation, install, trust/auth writes |
+| `create-tool.ts` / `create-confirmation.ts` | SchedulerCreate schema, mode checks, resolved human preview and confirmed definition authoring | Dispatch, checkout creation, install, trust/auth writes |
 | `herdr/pi-schedulers/main.js` | The bar's clock and dispatch, the dashboard and editor as authors | A second clock, a second validator |
 
 Because `herdr-app check` runs with a narrower grant than the app, it proves the

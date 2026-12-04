@@ -1,11 +1,9 @@
 /** Scheduler-owned definition authoring. No dispatch, install, trust or auth side effects. */
 import { realpath, stat } from "node:fs/promises";
-import { homedir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { isAbsolute } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { buildTask, type Task, THINKING_LEVELS } from "./core/model.js";
-import { repoName, worktreeSlug } from "./core/run.js";
 import { nextRunAt, scheduleLabel } from "./core/schedule.js";
 import { confirmCreation } from "./create-confirmation.js";
 import { saveTask } from "./host/store.js";
@@ -35,7 +33,6 @@ const parameters = Type.Object({
   workspace: Type.Optional(Type.Union([
     Type.Object({ mode: Type.Literal("root") }, objectOptions),
     Type.Object({ mode: Type.Literal("existing"), path: Type.String({ description: "Absolute existing checkout folder." }) }, objectOptions),
-    Type.Object({ mode: Type.Literal("worktree"), baseBranch: Type.String({ description: "Base branch for a new worktree at each dispatch; empty means HEAD." }) }, objectOptions),
   ])),
   model: Type.Optional(Type.String({ description: "Pi provider/model selection; omitted uses Pi's default at run startup." })),
   thinking: Type.Optional(Type.Union(THINKING_LEVELS.map((level) => Type.Literal(level)))),
@@ -52,13 +49,13 @@ interface ModeProbe {
 class CreationStopped extends Error {}
 
 async function existingFolder(path: string): Promise<string> {
-  if (!isAbsolute(path)) throw new CreationStopped("Folder and existing workspace paths must be absolute.");
+  if (!isAbsolute(path)) throw new CreationStopped("Folder and existing folder paths must be absolute.");
   try {
     const actual = await realpath(path);
     if (!(await stat(actual)).isDirectory()) throw new Error("not a directory");
     return actual;
   } catch {
-    throw new CreationStopped("The folder or existing workspace is not an accessible directory. Nothing was saved.");
+    throw new CreationStopped("The folder or existing folder is not an accessible directory. Nothing was saved.");
   }
 }
 
@@ -75,9 +72,7 @@ function preview(task: Task): string {
   const next = task.enabled ? nextRunAt(task.schedule, Date.now()) : null;
   const workspace = task.workspace.mode === "root"
     ? `Project folder: ${task.folder}`
-    : task.workspace.mode === "existing"
-      ? `Existing checkout: ${task.workspace.path}`
-      : `New worktree at dispatch, base branch: ${task.workspace.baseBranch}\nDestination: ${join(homedir(), ".herdr", "worktrees", worktreeSlug(repoName(task.folder)))} / generated per-run branch folder (not created now)`;
+    : `Existing folder: ${task.workspace.path}`;
   return display([
     "Create this scheduled task? Review the complete definition before choosing Create.",
     `Name: ${task.name}`,
@@ -91,7 +86,7 @@ function preview(task: Task): string {
     `Thinking: ${task.thinking ?? "Pi default, resolved at run startup"}`,
     `Enabled: ${task.enabled}`,
     "Execution: independent Pi session with normal configured tools, extensions and MCP; First Mate off (worker-suppressed). Existing project trust and authentication still apply; neither is granted here.",
-    "This only saves a definition. It does not run the prompt, create a worktree, install anything or request run-now. Enabled tasks may dispatch when due while Herdr runs.",
+    "This only saves a definition. It does not run the prompt, install anything or request run-now. Enabled tasks may dispatch when due while Herdr runs.",
   ].join("\n\n"));
 }
 

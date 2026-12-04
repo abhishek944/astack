@@ -65,12 +65,9 @@ import {
   buildPiArgv,
   newRunId,
   newTabId,
-  repoName,
   runTabName,
   runTerminalName,
   SCHEDULERS_SPACE,
-  worktreeBranch,
-  worktreePath,
 } from "./core/run.js";
 
 import { Dropdown } from "./dropdown.js";
@@ -315,20 +312,10 @@ async function inspectPiMetadata(folder) {
 
 // ------------------------------------------------------------- the dispatcher
 
-/** Where a run starts: the task folder, an existing checkout, or a fresh worktree. */
-async function prepareFolder(task, runId) {
+/** Where a run starts: the task folder or a folder the user already has. */
+async function prepareFolder(task) {
   if (task.workspace.mode === "existing") return task.workspace.path;
-  if (task.workspace.mode !== "worktree") return task.folder;
-  const base = task.workspace.baseBranch || "HEAD";
-  const branch = worktreeBranch(task.name, runId);
-  const destination = `${home()}/${worktreePath(repoName(task.folder), branch)}`;
-  const result = await exec("git", ["-C", task.folder, "worktree", "add", "-b", branch, destination, base]);
-  if (result.code !== 0) throw new Error(String(result.stderr ?? "").trim().split("\n")[0] || `git worktree add exited ${result.code}`);
-  const host = parseOrNull(await readTextFile(`${appHome()}/mods/pi-schedulers/host.json`));
-  if (typeof host?.command !== "string" || !Array.isArray(host.args)) throw new Error(`Worktree created at ${destination}, but the scheduler host is unavailable for registration.`);
-  const registered = await exec(host.command, [...host.args, "register-worktree", "--session-id", runId, "--path", destination, "--branch", branch, "--base", base]);
-  if (registered.code !== 0) throw new Error(`Worktree created at ${destination}, but registration failed: ${String(registered.stderr ?? "").trim()}`);
-  return destination;
+  return task.folder;
 }
 
 function schedulersSpace() {
@@ -462,7 +449,7 @@ class SchedulerRuntime {
           }
           runId = newRunId(Date.now(), entropy(6));
           await writeStateFile(record, beginRun(record.state, runId, Date.now()));
-          const folder = await prepareFolder(record.task, runId);
+          const folder = await prepareFolder(record.task);
           const metadata = await inspectPiMetadata(folder);
           if (!metadata.launch.ready) throw new Error(metadata.launch.error || "Pi startup configuration needs attention before this run.");
           const argv = buildPiArgv(record.task, runId, pi.binary, { firstMateWorker: metadata.launch.firstMateWorker });
@@ -634,8 +621,7 @@ function emptyRow(t, text) {
 
 const MODE_LABELS = [
   ["root", "Project folder"],
-  ["existing", "Existing worktree"],
-  ["worktree", "New worktree"],
+  ["existing", "Existing folder"],
 ];
 
 function signatureOf(records) {
@@ -950,11 +936,7 @@ export default class Schedulers extends View {
     });
     this.existingPath = InputState.new({
       value: this.existing?.workspace.mode === "existing" ? this.existing.workspace.path : "",
-      placeholder: "/absolute/worktree",
-    });
-    this.baseBranch = InputState.new({
-      value: this.existing?.workspace.mode === "worktree" ? this.existing.workspace.baseBranch : "main",
-      placeholder: "main",
+      placeholder: "/absolute/folder",
     });
     this.intervalText = this.existing?.schedule.type === "interval" ? String(this.existing.schedule.everyMs / 60_000) : "15";
     this.interval = InputState.new({ value: this.intervalText, placeholder: "15" });
@@ -989,7 +971,7 @@ export default class Schedulers extends View {
         prompt: this.prompt.value(),
         enabled: this.enabled,
         folder: this.folder.value(),
-        workspace: { mode: this.workspace, path: this.existingPath.value(), baseBranch: this.baseBranch.value() },
+        workspace: { mode: this.workspace, path: this.existingPath.value() },
         schedule: this.editorSchedule(),
         model: this.model,
         thinking: this.thinking,
@@ -1132,10 +1114,8 @@ export default class Schedulers extends View {
     const workspace = v_flex().min_w(0).gap(7)
       .child(this.workspaceMenu.render(t, this.workspace, MODE_LABELS.map(([value, label]) => ({ value, label })),
         (value) => { this.workspace = value; }))
-      .when(this.workspace === "existing", (el) => el.child(this.field("Worktree path",
-        input(this.existingPath, "Worktree path", errors.workspace), null, t)))
-      .when(this.workspace === "worktree", (el) => el.child(this.field("Base branch",
-        input(this.baseBranch, "Base branch", errors.workspace), null, t)))
+      .when(this.workspace === "existing", (el) => el.child(this.field("Folder path",
+        input(this.existingPath, "Folder path", errors.workspace), null, t)))
       .when(Boolean(errors.workspace), (el) => el.child(div().text_size(11).text_color(t.blocked).child(errors.workspace)));
     const rhythm = v_flex().gap(7)
       .child(h_flex().gap(4).children([

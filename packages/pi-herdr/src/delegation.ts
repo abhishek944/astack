@@ -13,9 +13,6 @@ export interface DelegationAPI {
   inspect?(ctx: ExtensionContext, input: Assignment & { taskDir: string; reportPath: string }): Promise<TimingInspection>;
   attach(ctx: ExtensionContext, input: Assignment & { terminalId: string; monitorId: string; reportPath: string }): void;
   detach(ctx: ExtensionContext, input: { terminalId: string }): void;
-  /** Available when pi-tasks supports persisted worktree assignments. */
-  bindWorktree?(ctx: ExtensionContext, input: Assignment & { worktree: string }): void;
-  getWorktree?(ctx: ExtensionContext, input: Assignment): string | undefined;
   discardUnstarted?(ctx: ExtensionContext, input: Assignment & { reportPath: string }): Promise<void>;
 }
 

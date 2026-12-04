@@ -66,15 +66,9 @@ function workspaceError(value) {
         const path = absolutePath(candidate.path);
         return path
             ? { workspace: { mode: "existing", path } }
-            : { errors: { workspace: "Give the existing worktree an absolute path." } };
+            : { errors: { workspace: "Give the existing folder an absolute path." } };
     }
-    if (candidate.mode === "worktree") {
-        const base = typeof candidate.baseBranch === "string" ? candidate.baseBranch.trim() : "";
-        if (FLAG_LIKE.test(base))
-            return { errors: { workspace: "The base branch cannot start with a dash." } };
-        return { workspace: { mode: "worktree", baseBranch: base || "HEAD" } };
-    }
-    return { errors: { workspace: "Choose root, an existing worktree, or a new worktree." } };
+    return { errors: { workspace: "Choose the project folder or an existing folder." } };
 }
 /**
  * Validate a draft from the form, the CLI or the extension.
@@ -175,10 +169,12 @@ function taskProblem(task) {
     if (!absolutePath(task.folder))
         return "no absolute folder";
     const workspace = task.workspace;
-    if (!workspace || !["root", "existing", "worktree"].includes(workspace.mode))
+    if (workspace?.mode === "worktree")
+        return "this schedule used the removed new-worktree mode; recreate it with the project folder or an existing folder";
+    if (!workspace || (workspace.mode !== "root" && workspace.mode !== "existing"))
         return "no workspace";
     if (workspace.mode === "existing" && !absolutePath(workspace.path))
-        return "no existing worktree path";
+        return "no existing folder path";
     const problems = scheduleError(task.schedule);
     if (problems)
         return problems;

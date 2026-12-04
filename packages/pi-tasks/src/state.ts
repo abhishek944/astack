@@ -172,9 +172,7 @@ export class TaskState {
       if (snapshot.todos.length >= MAX_TODOS) throw new Error(`Maximum of ${MAX_TODOS} todos reached.`);
       validateCompletion("active", completionPercent);
       const now = Date.now();
-      const worktree = process.env.PI_WORKTREE_NAME;
-      if (worktree !== undefined && !/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(worktree)) throw new Error("Invalid inherited worktree name.");
-      const todo: Todo = { taskId: `T${snapshot.nextTaskId++}`, workId, taskName: requiredName(taskName, "taskName"), revision: 1, goal: normalizeGoal(goal, 1), ...(worktree === undefined ? {} : { worktree }), taskInfo: requiredText(taskInfo, "taskInfo"), finalThoughts: optionalThoughts(finalThoughts), status: "active",
+      const todo: Todo = { taskId: `T${snapshot.nextTaskId++}`, workId, taskName: requiredName(taskName, "taskName"), revision: 1, goal: normalizeGoal(goal, 1), taskInfo: requiredText(taskInfo, "taskInfo"), finalThoughts: optionalThoughts(finalThoughts), status: "active",
         completionPercent: completionPercent ?? null, elapsedMs: 0, createdAt: now, updatedAt: now };
       snapshot.todos.push(todo);
       return todo;
@@ -331,21 +329,6 @@ export class TaskState {
     // Reopened work resumes timing when it is the only eligible task.
     if (action === "reopen") this.autoSelectWorking();
     return decided;
-  }
-
-  /** Bind an assignment to one worktree; rebinding an existing task is forbidden. */
-  setWorktree(taskId: string, worktree: string): void {
-    if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(worktree)) throw new Error("Invalid worktree name.");
-    const inherited = process.env.PI_WORKTREE_NAME;
-    if (inherited !== undefined && inherited !== worktree) throw new Error("A worker cannot bind a task to a different worktree.");
-    this.change((snapshot) => {
-      const todo = snapshot.todos.find((item) => item.taskId === taskId);
-      if (!todo) throw new Error(`Todo ${taskId} not found.`);
-      if (todo.worktree !== undefined && todo.worktree !== worktree) throw new Error("Task is already bound to a different worktree.");
-      todo.worktree = worktree;
-      todo.revision = (todo.revision ?? 0) + 1;
-      todo.updatedAt = Date.now();
-    });
   }
 
   removeUnstartedDelegatedTime(taskId: string, reportPath: string): void {

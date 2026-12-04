@@ -8,8 +8,6 @@
 import type { Task } from "./model.js";
 /** The space runs are adopted into. */
 export declare const SCHEDULERS_SPACE = "Schedulers";
-/** Herdr's own worktree root (`mods/worktree/main.js`: `${home}/.herdr/worktrees`). */
-export declare const WORKTREE_ROOT = ".herdr/worktrees";
 /** `[a-z0-9-_]` slug, the character set `hc run --name` accepts. */
 export declare function slug(value: string): string;
 /** A Herdr tab id, so the adopted terminal lands in a tab we can name and revisit. */
@@ -25,12 +23,7 @@ export declare function sessionIdFor(runId: string): string;
 export declare function runTerminalName(taskName: string, runId: string): string;
 /** The tab title for a run. */
 export declare function runTabName(taskName: string, now: number): string;
-export declare function worktreeBranch(taskName: string, runId: string): string;
-/** Mirror's Herdr's own worktree folder naming, so checkouts sit side by side. */
-export declare function worktreeSlug(branch: string): string;
 export declare function repoName(folder: string): string;
-/** Relative to the Herdr home's parent (the user's home). */
-export declare function worktreePath(repo: string, branch: string): string;
 export interface LaunchOptions {
     /** True only when normal Pi resource discovery registered the supported boolean flag. */
     firstMateWorker: boolean;

@@ -11,7 +11,7 @@ export interface Work {
 /** One assignment's cumulative imported effort; absent measurement stays unknown. */
 export interface DelegatedTime {
     reportPath: string;
-    /** Worker checkout root used to validate cross-worktree reports. */
+    /** Worker checkout root used to validate delegated timing reports. */
     reportRoot?: string;
     elapsedMs: number | null;
     workerSessionId?: string;
@@ -78,8 +78,6 @@ export interface Todo {
     closeoutAttempts?: CloseoutAttempt[];
     /** Delegated worker `/close` request and outcome; the task may close without it. */
     workerClose?: WorkerClose;
-    /** Name of the worktree assigned to this task, when applicable. */
-    worktree?: string;
     /** Hidden coordination metadata: owner declaration, artifact paths, parent IDs, identifiers. Never shown as task text. */
     taskInfo: string;
     /** The only visible task text. Concise status update, not a goal or narrative. */

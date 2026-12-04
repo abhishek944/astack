@@ -1,10 +1,10 @@
 {
-  "snapshot": "2026-11-17",
-  "skills": 17,
+  "snapshot": "2026-12-04",
+  "skills": 16,
   "files": [
     {
-      "path": "skills/aside-browser/SKILL.md",
-      "sha256": "8a49cc747008773a21a74d7fba95de82c27e68899a13462ebbbab1e840b1a6b0",
+      "path": "skills/browser-use/SKILL.md",
+      "sha256": "dbe4d2699fba6c83c35a72ad4bc248be3303eb3b989600ce8b9ecc613de4f598",
       "executable": false
     },
     {
@@ -24,17 +24,12 @@
     },
     {
       "path": "skills/implement/SKILL.md",
-      "sha256": "f70477a9e271d19460c663b9ed24941a6000e590e3b6ce20a405335c8c019454",
-      "executable": false
-    },
-    {
-      "path": "skills/opencode-browse/SKILL.md",
-      "sha256": "da90eb4d34cec189cc6f5ecc78047c494967d2a82169336149a0444c70b5c5ad",
+      "sha256": "6adb4b32175c4830c4e844575fbba3e322979af57e985d222933a8a02897881c",
       "executable": false
     },
     {
       "path": "skills/page-performance/SKILL.md",
-      "sha256": "139eda2e4492e219b1d3ed1970b79a1e7a4952d00ee6cae4910ec35933682d85",
+      "sha256": "143b4408cb39075e4c4d139ea950b1c9b72e24a75798834042882516fc2b2d02",
       "executable": false
     },
     {
@@ -54,7 +49,7 @@
     },
     {
       "path": "skills/release-status/SKILL.md",
-      "sha256": "6fb99aa8bd90486ded6aace33e3caf189a04c80a6b1a4c760fe7eecd3d5ba08f",
+      "sha256": "d802598b4cfd23df35dc18d4ddb887138d3fe75445beec4e14fbb2e2b867ad67",
       "executable": false
     },
     {

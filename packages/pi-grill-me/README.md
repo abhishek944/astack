@@ -51,7 +51,7 @@ These skills coordinate with separately installed Pi packages and host capabilit
 | `pi-herdr` and a compatible `pi-tasks` | Own Agent tools, Core worker lifecycle, task/timing records, and visible task tabs. |
 | Herdr Core (`hc`) and the Herdr app (`herdr-app`) | Provide the Core session and the visible app space used by parallel branch owners. |
 | A usable browser | Presents local or hosted interview pages and lets the user choose options. |
-| `browser-use` CLI | Required by `ui-ux-grill-me/scripts/capture-viewport.mjs` to capture comparable viewport screenshots. |
+| `browser-use` CLI (1.0 or later) | Required by `ui-ux-grill-me/scripts/capture-viewport.mjs` to capture comparable viewport screenshots; see the global `browser-use` skill for the exact pin. |
 | Installed `talk-human` and `implement` skills, `model-routing-policy` from `pi-herdr`, and the `pi-review` policies | Provide response style, implementation coordination, model routing, and task-scope rules referenced by name. |
 | `@abhishek944/pi-research` | Provides the `design-council` and `research` skills used for debate and grounding handoffs. |
 

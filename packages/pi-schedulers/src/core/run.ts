@@ -10,9 +10,6 @@ import type { Task } from "./model.js";
 /** The space runs are adopted into. */
 export const SCHEDULERS_SPACE = "Schedulers";
 
-/** Herdr's own worktree root (`mods/worktree/main.js`: `${home}/.herdr/worktrees`). */
-export const WORKTREE_ROOT = ".herdr/worktrees";
-
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 
 function stamp(now: number): string {
@@ -77,23 +74,9 @@ export function runTabName(taskName: string, now: number): string {
   return `${taskName} · ${shortDate(now)} ${clock(now)}`;
 }
 
-export function worktreeBranch(taskName: string, runId: string): string {
-  return `schedulers/${clampSlug(taskName, 32)}-${runId.slice(-8)}`;
-}
-
-/** Mirror's Herdr's own worktree folder naming, so checkouts sit side by side. */
-export function worktreeSlug(branch: string): string {
-  return branch.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
-}
-
 export function repoName(folder: string): string {
   const parts = folder.split(/[\\/]+/).filter(Boolean);
   return parts[parts.length - 1] ?? "repo";
-}
-
-/** Relative to the Herdr home's parent (the user's home). */
-export function worktreePath(repo: string, branch: string): string {
-  return `${WORKTREE_ROOT}/${worktreeSlug(repo)}/${worktreeSlug(branch)}`;
 }
 
 export interface LaunchOptions {

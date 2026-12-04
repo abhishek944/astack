@@ -63,8 +63,6 @@ export declare class TaskState {
     /** Close a completed task whose worker is confirmed absent. */
     closeAbsent(taskId: string): Todo;
     applyHumanLifecycleDecision(taskId: string, expectedRevision: number, action: "cancel" | "reopen", questionId: string, answeredAt: string, reason?: string): Todo;
-    /** Bind an assignment to one worktree; rebinding an existing task is forbidden. */
-    setWorktree(taskId: string, worktree: string): void;
     removeUnstartedDelegatedTime(taskId: string, reportPath: string): void;
     setDelegatedTime(taskId: string, source: DelegatedTime): void;
     deleteTodo(taskId: string): boolean;

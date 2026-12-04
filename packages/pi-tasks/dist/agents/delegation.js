@@ -50,18 +50,6 @@ export function registerDelegationBridge(pi, state) {
                 if (todo.status !== "active" && todo.status !== "blocked")
                     throw new Error("Worker messages require an active or blocked task.");
             },
-            getWorktree(ctx, input) {
-                const todo = assignment(ctx, input);
-                if (todo.status !== "active")
-                    throw new Error("Delegation requires an active task.");
-                return todo.worktree;
-            },
-            bindWorktree(ctx, input) {
-                const todo = assignment(ctx, input);
-                if (todo.status !== "active")
-                    throw new Error("Delegation requires an active task.");
-                state.setWorktree(input.taskId, input.worktree);
-            },
             async discardUnstarted(ctx, input) {
                 const todo = assignment(ctx, input);
                 if (!todo.delegatedTimes?.some((item) => item.reportPath === input.reportPath))

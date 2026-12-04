@@ -18,7 +18,6 @@ import { appReachable } from "./app.js";
 import { installSchedulers } from "./install.js";
 import { lockPath, locksDirectory, schedulerDirectory, statePath, statesDirectory, taskPath, tasksDirectory } from "./paths.js";
 import { changeTask, loadSnapshot, saveTask } from "./store.js";
-import { registerWorktree } from "./worktree-registry.js";
 const USAGE = `pi-schedulers — scheduled Pi runs, hosted by the open Herdr window
 
 Usage
@@ -26,7 +25,7 @@ Usage
   pi-schedulers list [--json]
   pi-schedulers show <id|name> [--json]
   pi-schedulers add --name <name> --prompt <text> --folder <path> (--interval <15m> | --at <09:30> [--days mon,tue])
-      [--workspace root|existing|worktree] [--existing <path>] [--base <branch>]
+      [--workspace root|existing] [--existing <path>]
       [--model provider/model[:thinking]] [--thinking <level>] [--disabled]
   pi-schedulers edit <id|name> [same flags as add]
   pi-schedulers enable <id|name> | pause <id|name> | rm <id|name>
@@ -151,7 +150,6 @@ function inputFromFlags(parsed, existing) {
     const workspaceProps = {
         mode: workspaceMode,
         path: flagText(parsed, "existing") ?? (existing?.workspace.mode === "existing" ? existing.workspace.path : undefined),
-        baseBranch: flagText(parsed, "base") ?? (existing?.workspace.mode === "worktree" ? existing.workspace.baseBranch : undefined),
     };
     const enabled = flagPresent(parsed, "enabled") ? true : flagPresent(parsed, "disabled") ? false : (existing?.enabled ?? true);
     const input = {
@@ -225,16 +223,6 @@ export async function main(argv) {
     const json = flagPresent(parsed, "json");
     try {
         switch (parsed.command) {
-            case "register-worktree": {
-                const sessionId = flagText(parsed, "session-id");
-                const path = flagText(parsed, "path");
-                const branch = flagText(parsed, "branch");
-                const baseBranch = flagText(parsed, "base");
-                if (!sessionId || !path || !branch || !baseBranch)
-                    throw new Error("Worktree registration requires session, path, branch and base.");
-                await registerWorktree({ sessionId, path, branch, baseBranch });
-                return 0;
-            }
             case "models": {
                 const { discoverModels } = await import("./models.js");
                 const result = await discoverModels(flagText(parsed, "folder") ?? process.cwd());

@@ -22,9 +22,6 @@ export type Workspace = {
 } | {
     mode: "existing";
     path: string;
-} | {
-    mode: "worktree";
-    baseBranch: string;
 };
 export interface Task {
     /** Also the file name; immutable for the life of the task. */

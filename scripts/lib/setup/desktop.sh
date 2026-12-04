@@ -302,6 +302,6 @@ desktop_report() {
       "local Cua Driver binary present; MCP uses this same session environment when Pi is started with 'astack-desktop run -- pi'" \
       "$cua_version"
   else
-    record_cap desktop-driver manual "cua-driver not installed; run setup with the cua group" ""
+    record_cap desktop-driver manual "cua-driver not installed; the private desktop is ready for it, and 'setup --computer-use' installs and registers the driver" ""
   fi
 }

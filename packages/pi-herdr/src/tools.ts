@@ -1,4 +1,3 @@
-import { realpath } from "node:fs/promises";
 import { dirname, isAbsolute } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
@@ -9,14 +8,12 @@ import { app, cliText, hc, nameWorkerTab, object, TERMINAL_ID, terminalTab } fro
 import { ensureCoreSubscription, inspectOwnedWorker } from "./startup.js";
 import { deriveTaskDir, validateTaskDir } from "./task-dir.js";
 import { renderTaskCall, renderTaskResult, taskResult } from "./tool-result.js";
-import { acquireWorktree, releaseWorktree, type WorktreeLease } from "./worktree.js";
-import { readWorktreeMetadata, writeWorktreeMetadata } from "./worktree-metadata.js";
 
 const TerminalId = Type.String({ pattern: TERMINAL_ID.source, description: "Actual Core terminal address returned by hc, such as t7 or machine/t7. Not an app pane ID or name." });
 const Browser = Type.Union([
-  Type.Object({ mode: Type.Literal("isolated") }, { additionalProperties: false }),
+  Type.Object({ mode: Type.Literal("isolated"), foreground: Type.Optional(Type.Boolean({ description: "Show the task-owned browser for an interview workflow; defaults to headless background." })) }, { additionalProperties: false }),
   Type.Object({ mode: Type.Literal("running") }, { additionalProperties: false }),
-], { description: "Browse access for the new worker. Omitted means isolated: a task-owned headless Aside profile and separate Browse relay are provisioned. running reuses the already connected Browse MCP with selection by agent instructions; it creates no profile and never falls back." });
+], { description: "Browser access for the new worker through Browser Use. Omitted means isolated: a task-owned headless Chromium with its own empty profile plus a task-scoped Browser Use MCP server are provisioned. running reuses the already configured Browser Use MCP server and reaches the user's own browser, so it needs explicit live authorization; it creates no profile and never falls back to isolated." });
 const Target = Type.Object({ terminalId: TerminalId }, { additionalProperties: false });
 const CLOSE_INPUT_REQUEST = /^(?:\s*<hc\b[^>]*>)?\s*\/close\s*(?:<\/hc>)?\s*$/i;
 type LifecycleBridge = {
@@ -78,8 +75,6 @@ interface StartupHandles {
   terminalId?: string;
   tabId?: string;
   monitorId?: string;
-  worktree?: string;
-  worktreePath?: string;
 }
 
 function workerAssignment(input: { sessionId: string; workId: string; taskId: string; taskDir: string; reportPath: string; assignment: string }): string {
@@ -88,37 +83,12 @@ function workerAssignment(input: { sessionId: string; workId: string; taskId: st
 
 export function registerAgentTools(pi: ExtensionAPI): void {
   pi.registerTool({
-    name: "WorktreeServiceSet", label: "WorktreeServiceSet",
-    description: "Add or update a nonsecret service link in this session's worktree registry. The worktree must already be registered. This records a link; it does not start or check a service.",
-    parameters: Type.Object({
-      worktree: Type.String({ pattern: "^[A-Za-z0-9][A-Za-z0-9_-]*$" }),
-      name: Type.String({ minLength: 1 }), url: Type.String({ minLength: 1 }),
-      port: Type.Integer({ minimum: 1, maximum: 65535 }),
-      health: Type.Union([Type.Literal("unknown"), Type.Literal("healthy"), Type.Literal("unhealthy")]),
-    }, { additionalProperties: false }),
-    ...output, ...mutation, executionMode: "sequential",
-    async execute(_id, params, _signal, _update, ctx) {
-      requireMainWork(pi);
-      const sessionId = ctx.sessionManager.getSessionId();
-      const metadata = readWorktreeMetadata(sessionId, params.worktree);
-      if (!metadata) throw new Error("No worktree with that name is registered in this session.");
-      const previous = metadata.services.find((service) => service.name === params.name);
-      const now = Date.now();
-      const service = { name: params.name, url: params.url, port: params.port, health: params.health, createdAt: previous?.createdAt ?? now, updatedAt: now };
-      writeWorktreeMetadata({ ...metadata, services: [...metadata.services.filter((item) => item.name !== params.name), service], updatedAt: now });
-      return result("WorktreeServiceSet", { worktree: params.worktree, service });
-    },
-    renderCall: renderTaskCall("WorktreeServiceSet"), renderResult: renderTaskResult,
-  });
-  pi.registerTool({
     name: "AgentCreate", label: "AgentCreate",
-    description: "Start interactive Pi through hc, verify native Pi readiness, and register MonitorCreate. Every worker receives Browse MCP: browser:{mode:'isolated'} is the default and provisions a task-owned headless Aside profile plus a separate Browse relay; browser:{mode:'running'} reuses the user's already connected Browse MCP with selection by agent instructions and creates no profile. DevTools MCP is internal provisioning only. Core-only by default: no Herdr app, space, tab or adoption label is needed. Derives and creates the canonical delegated-task directory from the host session and real Work/Task IDs: root callers omit parentTaskDir; delegated callers pass the exact parentTaskDir from their assignment. Requires a real Core parent (HC_TERMINAL_ID) and its liveness. Set present:true to also adopt the worker into its own dedicated visible task-named Herdr app tab; that app precheck fails before any worker is launched. Returns taskDir/reportPath, terminalId/monitorId, tabId only when presented, browser descriptor, and a prepared assignment with timing-export instructions; links the delegate badge and blocks the parent task. Sends NO assignment: confirm MonitorList shows the Core subscription ready, then AgentSend. onSignal reports worker changes; onDone means the monitor ended, not task completion. A post-launch failure returns status partial with the same handles and an AgentResume next step; it never relaunches automatically. No legacy TUI fallback, registry or recovery manager.",
-    promptGuidelines: ["Prefer these agent tools over CLI for supported operations; use hc for missing process capabilities and herdr-app only for requested presentation or focus. Do not use the legacy herdr TUI CLI or require HERDR_ENV.", "Choose explicit provider/model/thinking/Fast through model-routing-policy. Create only authorized agents, never in /ask or /btw. Workers are Core-only unless the user or the active harness asks for app-presented workers; then pass present:true and preserve that task-named tab.", "Do not read PI_SESSION_ID or pre-create directories for AgentCreate; it derives and creates the delegated task directory. Pass parentTaskDir only from a delegated assignment.", "Use only browser:{mode:'isolated'} or browser:{mode:'running'}; omit browser for isolated. There is no off mode and no browserId/tabId input. Running mode never silently falls back; ambiguity or missing permission is for the worker to resolve by asking.", "If AgentCreate returns status partial, keep the returned handles and call AgentResume once the same worker is idle. Do not launch another worker. Confirm MonitorList shows the Core subscription ready before AgentSend and read actual output/files before completing tasks."],
+    description: "Start interactive Pi through hc, verify native Pi readiness, and register MonitorCreate. Every worker receives Browser Use: browser:{mode:'isolated'} is the default and provisions a task-owned headless Chromium with its own empty profile plus a task-scoped Browser Use MCP server; browser:{mode:'running'} reuses the already configured Browser Use MCP server for the user's own browser behind explicit live authorization, and creates no profile. DevTools access is internal provisioning only. Core-only by default: no Herdr app, space, tab or adoption label is needed. Derives and creates the canonical delegated-task directory from the host session and real Work/Task IDs: root callers omit parentTaskDir; delegated callers pass the exact parentTaskDir from their assignment. Requires a real Core parent (HC_TERMINAL_ID) and its liveness. Set present:true to also adopt the worker into its own dedicated visible task-named Herdr app tab; that app precheck fails before any worker is launched. Returns taskDir/reportPath, terminalId/monitorId, tabId only when presented, browser descriptor, and a prepared assignment with timing-export instructions; links the delegate badge and blocks the parent task. Sends NO assignment: confirm MonitorList shows the Core subscription ready, then AgentSend. onSignal reports worker changes; onDone means the monitor ended, not task completion. A post-launch failure returns status partial with the same handles and an AgentResume next step; it never relaunches automatically. No legacy TUI fallback, registry or recovery manager.",
+    promptGuidelines: ["Prefer these agent tools over CLI for supported operations; use hc for missing process capabilities and herdr-app only for requested presentation or focus. Do not use the legacy herdr TUI CLI or require HERDR_ENV.", "Choose explicit provider/model/thinking/Fast through model-routing-policy. Create only authorized agents, never in /ask or /btw. Workers are Core-only unless the user or the active harness asks for app-presented workers; then pass present:true and preserve that task-named tab.", "Do not read PI_SESSION_ID or pre-create directories for AgentCreate; it derives and creates the delegated task directory. Pass parentTaskDir only from a delegated assignment.", "Use browser:{mode:'isolated',foreground:true} for Grill Me and UI UX Grill Me interview workers; omit browser for ordinary isolated headless work. Use browser:{mode:'running'} only with explicit live authorization. Browser foreground is independent of present:true for Herdr tabs and pi-decisions pages. There is no off mode and no browserId/tabId input. Running mode reaches the user's live browser and never silently falls back; ambiguity or missing live permission is for the worker to resolve by asking.", "If AgentCreate returns status partial, keep the returned handles and call AgentResume once the same worker is idle. Do not launch another worker. Confirm MonitorList shows the Core subscription ready before AgentSend and read actual output/files before completing tasks."],
     parameters: Type.Object({
       workId: Type.String({ pattern: "^W[1-9][0-9]*$" }), taskId: Type.String({ pattern: "^T[1-9][0-9]*$" }),
       parentTaskDir: Type.Optional(Type.String({ minLength: 1, description: "Exact parentTaskDir from your assignment when you are a delegated worker; AgentCreate appends this host's sessionId/workId/taskId below it. Omit in a root session to use repository var/<sessionId>/<workId>/<taskId>. Do not read the session ID or create the directory yourself." })),
-      worktree: Type.Optional(Type.String({ pattern: "^[A-Za-z0-9][A-Za-z0-9_-]*$", description: "First Mate assigns a worktree name. Workers may only inherit their existing name." })),
-      writeScope: Type.Optional(Type.Union([Type.Literal("source"), Type.Literal("artifacts")], { description: "Workers delegating within their worktree must select artifacts and assign only disjoint artifact writes." })),
       assignment: Type.String({ minLength: 1, maxLength: 32_000 }), provider: Type.String({ minLength: 1 }), model: Type.String({ minLength: 1 }),
       thinking: Type.String({ minLength: 1, description: "Explicit thinking level supported by the chosen model." }),
       fast: Type.Optional(Type.Boolean({ description: "Forward --fast only when requested and supported." })),
@@ -133,50 +103,18 @@ export function registerAgentTools(pi: ExtensionAPI): void {
       monitorHost(ctx);
       const tasks = delegationAPI(pi);
       const sessionId = ctx.sessionManager.getSessionId();
-      const inheritedName = process.env.PI_WORKTREE_NAME;
-      const inheritedPath = process.env.PI_WORKTREE_PATH;
-      const worktreeName = params.worktree ?? inheritedName;
-      if (!tasks.getWorktree || !tasks.discardUnstarted) throw new Error("AgentCreate requires the updated pi-tasks worktree and timing bridge.");
-      const boundWorktree = tasks.getWorktree(ctx, { workId: params.workId, taskId: params.taskId });
-      if (boundWorktree !== undefined && boundWorktree !== worktreeName) throw new Error("This task is already bound to a worktree; explicitly retain that worktree on retry.");
-      if ((inheritedName === undefined) !== (inheritedPath === undefined)) throw new Error("Incomplete inherited worktree identity.");
-      if (inheritedName !== undefined && (params.worktree !== undefined && params.worktree !== inheritedName)) throw new Error("A worker cannot select a different worktree.");
-      if (inheritedName !== undefined && (await realpath(ctx.cwd) !== await realpath(inheritedPath!) || params.writeScope !== "artifacts" || params.parentTaskDir === undefined)) throw new Error("A worker may delegate only disjoint artifact writes beneath its parent task directory in the inherited worktree.");
-      if (inheritedName === undefined && params.worktree !== undefined) {
-        const mode: { available?: boolean; protocolVersion?: number; effective?: boolean } = {};
-        pi.events.emit("pi-firstmate:mode:probe", mode);
-        if (mode.available !== true || mode.protocolVersion !== 1 || mode.effective !== true) throw new Error("Only an active First Mate coordinator may select a worktree.");
-        if (params.parentTaskDir !== undefined) throw new Error("A direct assignment in another worktree must use that worktree's var root.");
-      }
-      let lease: WorktreeLease | undefined;
-      let workerCwd = ctx.cwd;
+      if (!tasks.discardUnstarted) throw new Error("AgentCreate requires the updated pi-tasks timing bridge.");
       let reportPath: string | undefined;
       try {
-        if (inheritedName === undefined && worktreeName !== undefined) {
-          lease = await acquireWorktree({ cwd: ctx.cwd, name: worktreeName, signal });
-          workerCwd = lease.path;
-        }
-        if (worktreeName !== undefined) {
-          if (!tasks.bindWorktree) throw new Error("Worktree assignments require updated pi-tasks.");
-          tasks.bindWorktree(ctx, { workId: params.workId, taskId: params.taskId, worktree: worktreeName });
-        }
-        const taskDir = deriveTaskDir({ cwd: workerCwd, sessionId, workId: params.workId, taskId: params.taskId, parentTaskDir: params.parentTaskDir });
-        ({ reportPath } = await tasks.prepare(ctx, { workId: params.workId, taskId: params.taskId, taskDir, reportRoot: workerCwd }));
-        if (lease) {
-          const old = readWorktreeMetadata(sessionId, lease.name);
-          const now = Date.now();
-          writeWorktreeMetadata({ version: 1, sessionId, name: lease.name, path: lease.path, branch: lease.branch, baseBranch: lease.baseBranch,
-            status: "unknown", taskIds: [...new Set([...(old?.taskIds ?? []), params.taskId])], owner: { sessionId, workId: params.workId, taskId: params.taskId },
-            services: old?.services ?? [], createdAt: old?.createdAt ?? now, updatedAt: now });
-        }
+        const taskDir = deriveTaskDir({ cwd: ctx.cwd, sessionId, workId: params.workId, taskId: params.taskId, parentTaskDir: params.parentTaskDir });
+        ({ reportPath } = await tasks.prepare(ctx, { workId: params.workId, taskId: params.taskId, taskDir, reportRoot: ctx.cwd }));
       } catch (error) {
         if (reportPath !== undefined) await tasks.discardUnstarted(ctx, { workId: params.workId, taskId: params.taskId, reportPath });
-        if (lease) await releaseWorktree(lease);
         throw error;
       }
       if (reportPath === undefined) throw new Error("Timing registration did not return a report path.");
       const resolvedTaskDir = dirname(reportPath);
-      const handles: StartupHandles = { reportPath, taskDir: resolvedTaskDir, ...(worktreeName === undefined ? {} : { worktree: worktreeName, worktreePath: workerCwd }) };
+      const handles: StartupHandles = { reportPath, taskDir: resolvedTaskDir };
       let phase: StartupPhase = "parent";
       let launchAttempted = false;
       let browserDescriptor: BrowserDescriptor | undefined;
@@ -190,21 +128,18 @@ export function registerAgentTools(pi: ExtensionAPI): void {
         // precheck fails here so a missing app cannot leave a launched worker unaccounted for.
         const parentTab = params.present === true ? terminalTab(await app(["ls"], ctx.cwd, signal), parentId) : undefined;
         if (params.present === true && !parentTab) throw new Error("Present was requested, but the parent Core terminal is not shown in a Herdr app space. Open the parent in the app, or omit present for a Core-only worker.");
-        const browser = await prepareBrowserMode({ pi, cwd: workerCwd, sessionId, workId: params.workId, taskId: params.taskId, taskDir: resolvedTaskDir, mode: params.browser?.mode, signal });
+        const browser = await prepareBrowserMode({ pi, cwd: ctx.cwd, sessionId, workId: params.workId, taskId: params.taskId, taskDir: resolvedTaskDir, mode: params.browser?.mode, foreground: params.browser?.mode === "isolated" && params.browser.foreground === true, signal });
         browserDescriptor = browser.descriptor;
-        assignment = workerAssignment({ sessionId, workId: params.workId, taskId: params.taskId, taskDir: resolvedTaskDir, reportPath, assignment: `${browser.assignmentNote}\n\n${worktreeName === undefined ? "" : `Your worktree is ${worktreeName} at ${workerCwd}. Do not create nested worktrees or write outside it. Report any nonsecret service name, HTTP(S) URL, port and observed health to your parent, relaying through ancestors if needed, so the coordinator that created the worktree can register the link with WorktreeServiceSet. ${inheritedName === undefined ? "" : "This delegation is restricted to disjoint artifact writes; do not modify source files."}\n\n`}${params.assignment}` });
+        assignment = workerAssignment({ sessionId, workId: params.workId, taskId: params.taskId, taskDir: resolvedTaskDir, reportPath, assignment: `${browser.assignmentNote}\n\n${params.assignment}` });
         const piEntry = process.argv[1];
         if (!piEntry || !isAbsolute(piEntry)) throw new Error("Cannot resolve this Pi host's absolute CLI entry point for Core startup.");
         // Core has its own PATH (which may not include NVM). Reuse this Pi host\'s Node and CLI.
-        const args = ["run", "--bg", "--no-notify", "--parent", parentId, "--cwd", workerCwd];
+        const args = ["run", "--bg", "--no-notify", "--parent", parentId, "--cwd", ctx.cwd];
         // A space label without a tab label asks the app to adopt this Core terminal into a NEW tab.
         if (parentTab) args.push("--label", `herdr.space=${parentTab.spaceId}`);
         args.push("--label", `pi.task=${params.taskId}`, "--label", `pi.session=${sessionId}`,
           "--label", `pi.work=${params.workId}`, "--label", `pi.taskdir=${resolvedTaskDir}`);
-        if (worktreeName !== undefined) args.push("--label", `pi.worktree=${worktreeName}`, "--label", `pi.worktree.path=${workerCwd}`);
-        if (lease) args.push("--label", `pi.worktree.lock=${lease.lockDir}`, "--label", `pi.worktree.token=${lease.token}`);
         args.push("--");
-        if (worktreeName !== undefined) args.push("/usr/bin/env", `PI_WORKTREE_NAME=${worktreeName}`, `PI_WORKTREE_PATH=${workerCwd}`);
         args.push(process.execPath, piEntry, "--provider", params.provider, "--model", params.model, "--thinking", params.thinking);
         if (params.fast) args.push("--fast");
         args.push(...browser.workerArgs);
@@ -240,21 +175,16 @@ export function registerAgentTools(pi: ExtensionAPI): void {
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         if (handles.terminalId === undefined) {
-          if (launchAttempted) throw new Error(`${message}. Core launch outcome is unknown; timing registration, browser resources, and any worktree reservation are retained. Handles: ${JSON.stringify(handles)}. Browser: ${JSON.stringify(browserDescriptor ?? null)}. Inspect Core before any retry.`);
+          if (launchAttempted) throw new Error(`${message}. Core launch outcome is unknown; timing registration and browser resources are retained. Handles: ${JSON.stringify(handles)}. Browser: ${JSON.stringify(browserDescriptor ?? null)}. Inspect Core before any retry.`);
           let browserCleanup: "cleaned" | "absent" | "unverified" = "absent";
           if ((params.browser?.mode ?? "isolated") === "isolated") {
             try {
-              browserCleanup = (await cleanupBrowserForTask(workerCwd, resolvedTaskDir)) === undefined ? "absent" : "cleaned";
+              browserCleanup = (await cleanupBrowserForTask(resolvedTaskDir)) === undefined ? "absent" : "cleaned";
             } catch {
               browserCleanup = "unverified";
             }
           }
           await tasks.discardUnstarted(ctx, { workId: params.workId, taskId: params.taskId, reportPath });
-          if (lease && browserCleanup !== "unverified") {
-            await releaseWorktree(lease);
-            const metadata = readWorktreeMetadata(sessionId, lease.name);
-            if (metadata) writeWorktreeMetadata({ ...metadata, status: "idle", owner: null, updatedAt: Date.now() });
-          }
           const cleanupNote = browserCleanup === "cleaned" ? "Owned browser resources were cleaned."
             : browserCleanup === "absent" ? "No owned browser resources were left running."
               : "Owned browser cleanup could not be verified; inspect the task's browser directory.";
@@ -305,12 +235,9 @@ export function registerAgentTools(pi: ExtensionAPI): void {
       const terminal = await hc(["get", params.terminalId], ctx.cwd, signal);
       const labels = object(terminal.labels);
       if (labels?.["pi.work"] !== params.workId || labels?.["pi.taskdir"] !== params.taskDir) throw new Error("Worker labels do not match the supplied work and task directory.");
-      const workerCwd = typeof labels?.["pi.worktree.path"] === "string" ? labels["pi.worktree.path"] : ctx.cwd;
-      if (workerCwd !== ctx.cwd && terminal.cwd !== workerCwd) throw new Error("Worker worktree label does not match its launch directory.");
-      const taskDir = validateTaskDir({ cwd: workerCwd, sessionId, workId: params.workId, taskId: params.taskId, taskDir: params.taskDir });
+      const taskDir = validateTaskDir({ cwd: ctx.cwd, sessionId, workId: params.workId, taskId: params.taskId, taskDir: params.taskDir });
       const timing = await inspect(ctx, { workId: params.workId, taskId: params.taskId, taskDir, reportPath: params.reportPath });
-      const worktree = typeof labels?.["pi.worktree"] === "string" ? labels["pi.worktree"] : undefined;
-      const handles: StartupHandles = { taskDir, reportPath: timing.reportPath, terminalId: params.terminalId, ...(worktree === undefined ? {} : { worktree, worktreePath: workerCwd }) };
+      const handles: StartupHandles = { taskDir, reportPath: timing.reportPath, terminalId: params.terminalId };
       // A lost launch response can leave a valid owned browser manifest unbound.
       // Bind it only after Core labels and timing identity prove this worker.
       await recordBrowserTerminal(taskDir, params.terminalId);
@@ -410,7 +337,7 @@ export function registerAgentTools(pi: ExtensionAPI): void {
     renderCall: renderTaskCall("AgentInterrupt"), renderResult: renderTaskResult,
   });
   pi.registerTool({
-    name: "AgentClose", label: "AgentClose", description: "Stop the supplied monitor when present, clean any task-owned isolated browser resources, end the owned Core terminal if live, then remove its finished record. A partial worker with no monitor can be closed without a monitorId. If the worker was presented in the Herdr app, the app removes its ended pane/tab. Only use IDs for resources you created and no longer need. Running-mode browsers and the user's existing relay are never touched. No automatic recovery or task completion.",
+    name: "AgentClose", label: "AgentClose", description: "Stop the supplied monitor when present, clean any task-owned isolated browser resources, end the owned Core terminal if live, then remove its finished record. A partial worker with no monitor can be closed without a monitorId. If the worker was presented in the Herdr app, the app removes its ended pane/tab. Only use IDs for resources you created and no longer need. Running-mode browsers are never touched. No automatic recovery or task completion.",
     parameters: Type.Object({ terminalId: TerminalId, monitorId: Type.Optional(Type.String({ minLength: 1, description: "The monitor returned by AgentCreate/AgentResume; omit for a partial worker whose subscription was never created." })) }, { additionalProperties: false }), ...output, ...nested, ...mutation,
     async execute(_id, params, signal, _update, ctx) {
       requireMainWork(pi);
@@ -434,15 +361,9 @@ export function registerAgentTools(pi: ExtensionAPI): void {
         || typeof taskDirLabel !== "string")) {
         throw new Error("Refusing to close: the terminal ownership labels are incomplete or invalid.");
       }
-      const workerCwd = typeof labels?.["pi.worktree.path"] === "string" ? labels["pi.worktree.path"] : ctx.cwd;
-      if (workerCwd !== ctx.cwd && terminal.cwd !== workerCwd) throw new Error("Refusing to close: worker worktree identity does not match its launch directory.");
       if (hasOwnershipLabels && typeof workId === "string" && typeof taskId === "string" && typeof taskDirLabel === "string") {
-        validateTaskDir({ cwd: workerCwd, sessionId, workId, taskId, taskDir: taskDirLabel });
+        validateTaskDir({ cwd: ctx.cwd, sessionId, workId, taskId, taskDir: taskDirLabel });
       }
-      const lockDir = labels?.["pi.worktree.lock"];
-      const token = labels?.["pi.worktree.token"];
-      const name = labels?.["pi.worktree"];
-      if ((lockDir !== undefined || token !== undefined) && (typeof lockDir !== "string" || typeof token !== "string" || typeof name !== "string")) throw new Error("Incomplete worktree reservation identity; refusing close.");
       let monitorRunning = false;
       if (params.monitorId !== undefined) {
         const listed = object(await monitor(ctx, "MonitorList", {}, signal));
@@ -451,29 +372,18 @@ export function registerAgentTools(pi: ExtensionAPI): void {
         if (!entry) throw new Error("Refusing to close: the supplied monitor is not owned by this terminal.");
         monitorRunning = entry.status === "running";
       }
-      if (typeof lockDir === "string" && typeof token === "string" && typeof name === "string") {
-        const metadata = readWorktreeMetadata(sessionId, name);
-        const sameOwner = metadata?.owner?.taskId === taskId && metadata?.owner?.workId === workId;
-        if (!metadata || metadata.path !== workerCwd || (!sameOwner && !(metadata.status === "idle" && metadata.owner === null))) throw new Error("Worktree metadata does not match this assignment; refusing cleanup.");
-      }
-      // Preserve the Core record and subscription until cleanup and release succeed,
+      // Preserve the Core record and subscription until cleanup succeeds,
       // so the same handles remain usable after a partial cleanup failure.
       if (terminal.state === "live") await hc(["kill", params.terminalId], ctx.cwd, signal);
       let browser: BrowserDescriptor | undefined;
       if (hasOwnershipLabels && typeof workId === "string" && typeof taskId === "string" && typeof taskDirLabel === "string") {
-        const taskDir = validateTaskDir({ cwd: workerCwd, sessionId, workId, taskId, taskDir: taskDirLabel });
+        const taskDir = validateTaskDir({ cwd: ctx.cwd, sessionId, workId, taskId, taskDir: taskDirLabel });
         try {
-          browser = await cleanupBrowserForTask(workerCwd, taskDir, params.terminalId);
+          browser = await cleanupBrowserForTask(taskDir, params.terminalId);
         } catch (error) {
           const detail = error instanceof Error ? error.message : String(error);
           throw new Error(`Browser cleanup failed; the terminal and monitor handles are retained for retry. ${detail}`);
         }
-      }
-      if (typeof lockDir === "string" && typeof token === "string" && typeof name === "string") {
-        await releaseWorktree({ lockDir, token, path: workerCwd }, { allowMissing: true });
-        const metadata = readWorktreeMetadata(sessionId, name);
-        if (!metadata || metadata.path !== workerCwd || (metadata.owner !== null && (metadata.owner.taskId !== taskId || metadata.owner.workId !== workId))) throw new Error("Worktree metadata changed during cleanup; terminal and monitor handles are retained.");
-        if (metadata.owner !== null) writeWorktreeMetadata({ ...metadata, status: "idle", owner: null, updatedAt: Date.now() });
       }
       tasks.detach(ctx, { terminalId: params.terminalId });
       if (params.monitorId !== undefined && monitorRunning) await monitor(ctx, "MonitorStop", { monitorId: params.monitorId }, signal);

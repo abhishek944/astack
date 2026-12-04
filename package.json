@@ -1,6 +1,6 @@
 {
   "name": "astack",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "Astack monorepo: first-party Pi packages, shared skills, and services.",
   "type": "module",

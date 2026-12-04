@@ -12,6 +12,9 @@ dry_run=0
 skip_conflicts=0
 without=()
 browser_selection=""
+browser_explicit=0
+# Opt-in per invocation: only --computer-use on this run enables it.
+computer_use=0
 
 usage() {
   cat <<'EOF'
@@ -25,16 +28,24 @@ Installs skills into ~/.agents/skills. No permission extension is required or in
                     missing/non-conflicting managed skills.
   --without NAME    NAME is not in this host's selected managed set: never install
                     it, never report it as a conflict, and never remove it. Repeatable.
-  --browser BACKEND Managed browser skill selection: aside (default), both, none,
-                    or legacy browser-use. The default resolves from
-                    $ASTACK_BROWSER, then the ASTACK_BROWSER line in
-                    $ASTACK_HOME/env.sh, then aside. aside and both select the
-                    managed aside-browser skill; browser-use and none select no
-                    managed Aside skill. opencode-browse is always selected as a
-                    non-backend-specific isolated workflow. An unselected skill is
-                    never installed, reported as a conflict, or removed.
-  --uninstall       Remove matching installed skills. Modified files require
-                    --force and are backed up before removal.
+  --computer-use    Install the managed computer-use skill as well. This run only:
+                    every invocation without the flag opts out, even after an
+                    earlier opt-in, so no recorded or exported value can enable a
+                    desktop automation skill. --without computer-use wins over it,
+                    and an existing copy is never removed by either choice.
+  --browser BACKEND Managed browser skill selection. Browser Use is the only
+                    backend, so browser-use is the only accepted value and the
+                    default; it resolves from $ASTACK_BROWSER, then the
+                    ASTACK_BROWSER line in $ASTACK_HOME/env.sh, then browser-use.
+                    A recorded selection from a removed backend is migrated to
+                    browser-use with a notice; an explicit unknown value is an
+                    error. Skills outside the selection are never installed,
+                    reported as a conflict, or removed.
+  --uninstall       Remove the installed skills this run selected. A skill this
+                    run did not select is left in place, so a flagless uninstall
+                    keeps an installed computer-use copy; pass --computer-use to
+                    remove that one too. Modified files require --force and are
+                    backed up before removal.
 
 Set PI_CODING_AGENT_DIR to use a non-default directory for skill backups.
 EOF
@@ -57,12 +68,15 @@ while [[ $# -gt 0 ]]; do
     --browser)
       [[ $# -ge 2 && -n $2 && $2 != --* ]] || { echo "--browser needs a backend." >&2; exit 2; }
       browser_selection=$2
+      browser_explicit=1
       shift
       ;;
     --browser=*)
       [[ -n ${1#--browser=} ]] || { echo "--browser needs a backend." >&2; exit 2; }
       browser_selection=${1#--browser=}
+      browser_explicit=1
       ;;
+    --computer-use) computer_use=1 ;;
     --uninstall) mode=uninstall ;;
     -h|--help) usage; exit 0 ;;
     *) usage >&2; exit 2 ;;
@@ -77,32 +91,34 @@ if [[ $force -eq 1 && $skip_conflicts -eq 1 ]]; then
 fi
 
 # Resolve the selection the same way setup and check-repo do: explicit flag,
-# then $ASTACK_BROWSER, then the recorded env.sh, then the aside default.
+# then $ASTACK_BROWSER, then the recorded env.sh, then the browser-use default.
+env_file="${ASTACK_HOME:-$HOME/.local/share/astack}/env.sh"
 if [[ -z $browser_selection ]]; then
   browser_selection=${ASTACK_BROWSER:-}
 fi
-if [[ -z $browser_selection ]]; then
-  env_file="${ASTACK_HOME:-$HOME/.local/share/astack}/env.sh"
-  if [[ -r $env_file ]]; then
-    browser_selection=$(sed -n 's/^export ASTACK_BROWSER="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$env_file" | head -n 1)
-  fi
+if [[ -z $browser_selection && -r $env_file ]]; then
+  browser_selection=$(sed -n 's/^export ASTACK_BROWSER="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$env_file" | head -n 1)
 fi
-browser_selection=${browser_selection:-aside}
+browser_selection=${browser_selection:-browser-use}
 
-# The retired browser-use skill is no longer part of the managed set. The
-# legacy backend names are still accepted so recorded selections keep working:
-# aside and both select the managed Aside skill; browser-use and none select
-# no managed Aside skill. opencode-browse remains selected for isolated work;
-# --without still excludes any named managed skill.
-case "$browser_selection" in
-  aside|both) : ;;
-  browser-use|none) without+=(aside-browser) ;;
-  *)
-    echo "Unknown --browser value: $browser_selection (expected aside, both, none or legacy browser-use)." >&2
+# Browser Use is the only browser backend this repository manages. A value
+# recorded by a removed backend is migrated forward once with a notice so a
+# rerun does not strand the host; an explicit unsupported value is a usage error.
+if [[ $browser_selection != browser-use ]]; then
+  if [[ $browser_explicit -eq 1 ]]; then
+    echo "Unknown --browser value: $browser_selection (browser-use is the only backend)." >&2
     usage >&2
     exit 2
-    ;;
-esac
+  fi
+  echo "Recorded browser selection '$browser_selection' is no longer supported; using browser-use." >&2
+  browser_selection=browser-use
+fi
+
+# The desktop automation skill joins the selection only when this invocation asked
+# for it; --without computer-use stays an explicit exclusion that wins over it.
+if [[ $computer_use -eq 0 ]]; then
+  without+=(computer-use)
+fi
 
 [[ -d "$source_root" ]] || { echo "Missing skills directory: $source_root" >&2; exit 1; }
 [[ -f "$script_dir/trees-equal.py" ]] || { echo "Missing helper: $script_dir/trees-equal.py" >&2; exit 1; }

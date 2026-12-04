@@ -42,6 +42,7 @@ Help the user see and choose interface directions, then automatically implement 
 
 ## Rules
 
+- Use visible foreground task-owned Chrome or Chromium for browser automation in this workflow. For delegated interview owners, request `browser: { mode: "isolated", foreground: true }` in `AgentCreate`; this is independent of `present: true` for Herdr tabs. If the current owner has only a headless automation browser, use a foreground-provisioned owner for browser work rather than a personal profile. Ordinary non-interview agent work remains isolated and headless by default. The pi-decisions human-facing page is separate from the task-owned automation browser.
 - Read project instructions and discover the actual UI technology, startup process, design system, routes, supported themes, and target dimensions.
 - Do not assume a framework, folder layout, package manager, port, browser tool, product type, or testing workflow.
 - Capture the target surface at its real useful size. Do not use a full-page screenshot when the decision concerns a panel, modal, embedded view, mobile screen, or other constrained surface.
@@ -143,15 +144,7 @@ For each branch within its owner's evidence directory:
 1. State the user need and one design axis being decided.
 2. Capture the current target surface at the exact comparison viewport. When replicating an external reference, also capture the reference at that same viewport and interaction state.
 3. Create grounded variants as live states or self-contained browser-rendered mockups. Render one representative variant first and validate that single preview before producing the rest of the batch: check its exact viewport and container geometry, the design tokens it claims (color, spacing, radius, type), and every rendered label, state and interaction affordance. Correct the source and recheck that one preview whenever something is wrong; only then multiply it into the remaining options, so a defect in the shared generator is never repeated across the batch.
-4. Screenshot every option at the same dimensions. The capture helper's `--dir` controls only its retained artifacts:
-
-```bash
-node <skill-root>/scripts/capture-viewport.mjs \
-  --url <target-url> \
-  --dir <taskDir> \
-  --out screenshots/B1-variant-B.png \
-  --session <browser-session>
-```
+4. Screenshot every option at the same dimensions using the owner's foreground task-owned Browser Use MCP, saving captures inside the canonical owner task directory. Follow the global `browser-use` skill for browser isolation and verification; do not start a separate headless capture profile or drive a personal browser.
 
 5. Before presenting choices, retain a private variant-ID mapping with screenshot, source kind/location, viewport, route and source artifact for every option. Record the shared route, fixture, interaction state, theme, container, required behavior and accessibility contract. `templates/example-options.json` is a private evidence template, not SubmitQuestion input. Keep source HTML, reference-image provenance and contracts private; they are not tool parameters and are not uploaded.
 6. Put the evidence-backed recommendation first and explain its tradeoff with one comparable task or state from the current interface applied to every variant.

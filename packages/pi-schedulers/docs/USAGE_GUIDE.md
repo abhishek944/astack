@@ -11,9 +11,8 @@
    - **Name** — what shows in the list and on the run tab.
    - **Prompt** — the message the new Pi session starts with.
    - **Folder** — where the session runs. `Choose…` opens the system picker.
-   - **Workspace** — *Project folder* runs in that folder; *Existing worktree*
-     runs in a path you give; *New worktree* runs `git worktree add` from the
-     base branch on every dispatch and never deletes it afterwards.
+   - **Workspace** — *Project folder* runs in that folder; *Existing folder*
+     runs in a path you give.
    - **When** — *At a time* with `HH:MM` and weekday buttons (none selected
      means every day), or *Every interval* in minutes.
    - **Model** — a searchable dropdown of real locally configured Pi chat models.
@@ -108,9 +107,8 @@ The scheduler lives in the app, so:
   `data/pi-schedulers/tasks/` is gone. Re-run the installer.
 - **"Unreadable files"** in the dashboard — one task file is malformed; the
   message names it and the other tasks keep running.
-- **A run failed before it started** — the row keeps the message: `git` missing
-  or a bad base branch for a new worktree, `hc` refusing the adoption, an old
-  `pi` version, or a folder that no longer exists.
+- **A run failed before it started** — the row keeps the message: `git` missing,
+  `hc` refusing the adoption, an old `pi` version, or a folder that no longer exists.
 - **"That task changed or was deleted"** — another writer saved the same task
   first; rerun the command, or reopen the editor. Stale edits do not resurrect it.
 - **"Task is busy or has an interrupted owner"** — another transaction holds

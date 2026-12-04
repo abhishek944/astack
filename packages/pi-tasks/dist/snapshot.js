@@ -41,7 +41,6 @@ export function validateSnapshot(value, sessionId) {
         if (!object(todo) || !id(todo.taskId, "T") || todos.has(todo.taskId) || !text(todo.workId) || !works.has(todo.workId)
             || !text(todo.taskName) || !text(todo.taskInfo) || !integer(todo.createdAt) || !integer(todo.updatedAt)
             || (todo.revision !== undefined && (!integer(todo.revision) || todo.revision < 1))
-            || (todo.worktree !== undefined && (typeof todo.worktree !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(todo.worktree)))
             || (todo.finalThoughts !== undefined && !text(todo.finalThoughts))
             || !["active", "blocked", "completed", "closed", "cancelled"].includes(String(todo.status))
             || Number(todo.taskId.slice(1)) >= value.nextTaskId

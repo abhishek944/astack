@@ -27,10 +27,13 @@ SKIP_GROUPS=""
 KEEP_PACKAGE_PATHS=0
 NO_CONFIG=0
 ALLOW_ROOT=0
-BROWSER=aside
+BROWSER=browser-use
 BROWSER_EXPLICIT=0
 BROWSER_SELECTION_NOTE="default"
 BROWSER_SKIPPED=0
+# Computer use is opt-in per invocation: only --computer-use on this run enables
+# it. Nothing recorded or exported from a previous run can turn it back on.
+COMPUTER_USE=0
 NODE_MIN=22.19.0
 NPM_MIN=10.0.0
 PI_MIN=1.4.0
@@ -48,12 +51,18 @@ It is non-interactive and rerunnable.
   --agent-dir DIR          Pi agent config directory (default: $PI_CODING_AGENT_DIR or ~/.pi/agent).
   --report-dir DIR         Write setup-report.md, setup-report.json and logs there.
   --skip LIST              Skip groups: runtimes,packages,skills,desktop,chrome,browser,herdr,cua,slack.
-  --browser BACKEND        Browser skill selection for this host: aside (default), both,
-                           none, or legacy browser-use. aside and both install the managed
-                           aside-browser skill; none and legacy browser-use install no browser
-                           skill. No browser automation CLI is provisioned. Setup never
-                           launches, logs in or updates Aside, and never transfers cookies
-                           between backends. The choice is explicit; it is never inferred
+  --computer-use           Opt in to computer use for this run only: install or reuse the Cua
+                           Driver, report its permission status, register the cua-driver MCP
+                           launcher, and install the managed computer-use skill. Every flagless
+                           run opts out, even after an earlier opt-in, and installs none of
+                           those while leaving an existing driver, MCP entry and skill exactly
+                           as they are. A run without it never removes one either.
+  --browser BACKEND        Browser backend for this host. Browser Use is the only one, so
+                           browser-use is the only accepted value and the default. Setup
+                           installs the managed browser-use skill and reports the CLI it
+                           finds; it never installs that CLI, launches a browser, signs in to
+                           Browser Use Cloud or registers an MCP server, and never transfers
+                           cookies or profiles. The choice is explicit; it is never inferred
                            from the OS.
   --desktop                Opt in to the private Ubuntu/Debian virtual desktop for Cua:
                            Xvfb + full XFCE + session D-Bus + AT-SPI + ffmpeg, started through
@@ -87,6 +96,7 @@ while [ $# -gt 0 ]; do
     --browser)
       [ $# -ge 2 ] || { echo "ERROR: --browser needs a value" >&2; exit 2; }
       BROWSER=$2; BROWSER_EXPLICIT=1; BROWSER_SELECTION_NOTE="explicit --browser"; shift ;;
+    --computer-use) COMPUTER_USE=1 ;;
     --desktop) ASTACK_DESKTOP=1 ;;
     --no-desktop-start) NO_DESKTOP_START=1 ;;
     --keep-package-paths) KEEP_PACKAGE_PATHS=1 ;;
@@ -100,9 +110,9 @@ while [ $# -gt 0 ]; do
 done
 
 case "$BROWSER" in
-  browser-use|aside|both|none) ;;
+  browser-use) ;;
   *)
-    echo "ERROR: unknown --browser value: $BROWSER (expected aside, both, none or legacy browser-use)" >&2
+    echo "ERROR: unknown --browser value: $BROWSER (browser-use is the only backend)" >&2
     exit 2
     ;;
 esac
@@ -153,8 +163,15 @@ if [ "$BROWSER_EXPLICIT" -eq 0 ]; then
     fi
   fi
   case "$RECORDED_BROWSER" in
-    browser-use|aside|both|none) BROWSER=$RECORDED_BROWSER ;;
-    *) BROWSER_SELECTION_NOTE="default" ;;
+    browser-use) BROWSER=$RECORDED_BROWSER ;;
+    "")
+      BROWSER_SELECTION_NOTE="default"
+      ;;
+    *)
+      # A value recorded by a removed backend must not strand a rerun. Browser Use
+      # is the only backend, so migrate forward once and say so in the report.
+      BROWSER_SELECTION_NOTE="migrated from recorded $RECORDED_BROWSER"
+      ;;
   esac
 fi
 
@@ -192,6 +209,11 @@ printf '  package mgr: %s\n' "$PKG_MANAGER"
 printf '  desktop:     %s\n' "$DESKTOP"
 printf '  agent dir:   %s\n' "$AGENT_DIR"
 printf '  browser:     %s\n' "$BROWSER"
+if [ "$COMPUTER_USE" -eq 1 ]; then
+  printf '  computer:    enabled (explicit --computer-use)\n'
+else
+  printf '  computer:    opt-in (this run did not pass --computer-use)\n'
+fi
 printf '  ASTACK_HOME: %s\n' "$ASTACK_HOME"
 [ -n "$REPORT_DIR" ] && printf '  report dir:  %s\n' "$REPORT_DIR"
 
@@ -250,6 +272,12 @@ else
   ensure_browser_skill || true
 fi
 
+if skip_group skills; then
+  record_cap computer-use-skill manual "skipped by --skip skills"
+else
+  report_computer_use_skill || true
+fi
+
 if [ "$ASTACK_DESKTOP" -eq 1 ]; then
   if skip_group desktop; then
     record_cap desktop-runtime manual "skipped by --skip desktop"
@@ -272,6 +300,13 @@ if skip_group cua; then
   record_cap cua-driver manual "skipped by --skip cua"
   record_cap cua-permissions manual "skipped by --skip cua"
   record_cap cua-mcp manual "skipped by --skip cua"
+elif [ "$COMPUTER_USE" -ne 1 ]; then
+  # Opt-in default: install nothing, register nothing, and leave an existing
+  # driver, MCP entry and skill exactly as they are.
+  record_cap cua-driver manual "computer use is opt-in; rerun setup with --computer-use to install or reuse the Cua Driver" ""
+  record_cap cua-permissions manual "computer use is opt-in (--computer-use); no permission status was read" ""
+  record_cap cua-mcp manual "computer use is opt-in; no cua-driver MCP server is registered by default" ""
+  record_cap cua-gui manual "computer use is opt-in (--computer-use)" ""
 else
   ensure_cua || true
   register_cua_mcp || true
