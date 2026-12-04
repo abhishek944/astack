@@ -27,6 +27,10 @@ Options:
                         or built before its current source.
   --help                Show this help.
 
+When run through npm, pass these options after \`--\`, as in
+\`npm run pi:status -- --strict\`. npm otherwise consumes a flag it recognizes
+(\`--strict\`) and the script silently runs without it.
+
 This command reads local configuration and files only. Registry versions belong
 to \`npm run release:status\`; publication belongs to .github/workflows/publish.yml.`;
 
