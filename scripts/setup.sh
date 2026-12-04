@@ -27,9 +27,6 @@ SKIP_GROUPS=""
 KEEP_PACKAGE_PATHS=0
 NO_CONFIG=0
 ALLOW_ROOT=0
-BROWSER=browser-use
-BROWSER_EXPLICIT=0
-BROWSER_SELECTION_NOTE="default"
 BROWSER_SKIPPED=0
 # Computer use is opt-in per invocation: only --computer-use on this run enables
 # it. Nothing recorded or exported from a previous run can turn it back on.
@@ -45,7 +42,8 @@ Usage: bash scripts/setup.sh [options]
 
 Installs missing runtimes and Astack capabilities for the current user, prepares
 each package independently, registers local Pi packages, and syncs shared skills.
-It is non-interactive and rerunnable.
+Browser Use is the only browser integration, so its managed skill is always part of
+that sync. It is non-interactive and rerunnable.
 
   --check                  Detect and report only; no installs or config writes.
   --agent-dir DIR          Pi agent config directory (default: $PI_CODING_AGENT_DIR or ~/.pi/agent).
@@ -57,13 +55,6 @@ It is non-interactive and rerunnable.
                            run opts out, even after an earlier opt-in, and installs none of
                            those while leaving an existing driver, MCP entry and skill exactly
                            as they are. A run without it never removes one either.
-  --browser BACKEND        Browser backend for this host. Browser Use is the only one, so
-                           browser-use is the only accepted value and the default. Setup
-                           installs the managed browser-use skill and reports the CLI it
-                           finds; it never installs that CLI, launches a browser, signs in to
-                           Browser Use Cloud or registers an MCP server, and never transfers
-                           cookies or profiles. The choice is explicit; it is never inferred
-                           from the OS.
   --desktop                Opt in to the private Ubuntu/Debian virtual desktop for Cua:
                            Xvfb + full XFCE + session D-Bus + AT-SPI + ffmpeg, started through
                            a systemd user unit. Not installed on the default path.
@@ -93,9 +84,6 @@ while [ $# -gt 0 ]; do
     --skip)
       [ $# -ge 2 ] || { echo "ERROR: --skip needs a value" >&2; exit 2; }
       SKIP_GROUPS=$2; shift ;;
-    --browser)
-      [ $# -ge 2 ] || { echo "ERROR: --browser needs a value" >&2; exit 2; }
-      BROWSER=$2; BROWSER_EXPLICIT=1; BROWSER_SELECTION_NOTE="explicit --browser"; shift ;;
     --computer-use) COMPUTER_USE=1 ;;
     --desktop) ASTACK_DESKTOP=1 ;;
     --no-desktop-start) NO_DESKTOP_START=1 ;;
@@ -108,14 +96,6 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-
-case "$BROWSER" in
-  browser-use) ;;
-  *)
-    echo "ERROR: unknown --browser value: $BROWSER (browser-use is the only backend)" >&2
-    exit 2
-    ;;
-esac
 
 # shellcheck source=lib/setup/common.sh
 . "$COMMON"
@@ -146,34 +126,6 @@ USER_HOME=$(effective_home)
 ASTACK_HOME=${ASTACK_HOME:-"$USER_HOME/.local/share/astack"}
 ASTACK_BIN="$ASTACK_HOME/bin"
 SETUP_STAMP=$(date -u '+%Y%m%dT%H%M%SZ')
-
-# Resolve the browser selection before any side effect, so the skill phase and
-# report rows use the selection this run actually uses.
-# Without an explicit --browser, reuse the choice this installation recorded in
-# env.sh so reruns stay idempotent. It is never inferred from the OS.
-if [ "$BROWSER_EXPLICIT" -eq 0 ]; then
-  RECORDED_BROWSER=""
-  if [ -n "${ASTACK_BROWSER:-}" ]; then
-    RECORDED_BROWSER=$ASTACK_BROWSER
-    BROWSER_SELECTION_NOTE="from ASTACK_BROWSER"
-  elif [ -r "$ASTACK_HOME/env.sh" ]; then
-    RECORDED_BROWSER=$(sed -n 's/^export ASTACK_BROWSER="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$ASTACK_HOME/env.sh" 2>/dev/null | head -n 1)
-    if [ -n "$RECORDED_BROWSER" ]; then
-      BROWSER_SELECTION_NOTE="recorded in $ASTACK_HOME/env.sh"
-    fi
-  fi
-  case "$RECORDED_BROWSER" in
-    browser-use) BROWSER=$RECORDED_BROWSER ;;
-    "")
-      BROWSER_SELECTION_NOTE="default"
-      ;;
-    *)
-      # A value recorded by a removed backend must not strand a rerun. Browser Use
-      # is the only backend, so migrate forward once and say so in the report.
-      BROWSER_SELECTION_NOTE="migrated from recorded $RECORDED_BROWSER"
-      ;;
-  esac
-fi
 
 if [ -n "$REPORT_DIR" ]; then
   LOG_DIR=$REPORT_DIR
@@ -208,7 +160,7 @@ printf '  arch:        %s\n' "$ARCH"
 printf '  package mgr: %s\n' "$PKG_MANAGER"
 printf '  desktop:     %s\n' "$DESKTOP"
 printf '  agent dir:   %s\n' "$AGENT_DIR"
-printf '  browser:     %s\n' "$BROWSER"
+printf '  browser:     browser-use\n'
 if [ "$COMPUTER_USE" -eq 1 ]; then
   printf '  computer:    enabled (explicit --computer-use)\n'
 else
@@ -266,7 +218,7 @@ else
 fi
 
 if [ "$BROWSER_SKIPPED" -eq 1 ]; then
-  record_cap browser manual "skipped by --skip browser (selected backend: $BROWSER, $BROWSER_SELECTION_NOTE)"
+  record_cap browser manual "skipped by --skip browser"
   record_cap browser-skill manual "skipped by --skip browser"
 else
   ensure_browser_skill || true

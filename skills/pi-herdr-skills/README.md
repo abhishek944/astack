@@ -26,27 +26,27 @@ The installer copies this repository's skills into the shared global `~/.agents/
 
 Use `./scripts/install.sh --skip-conflicts` when some managed skills are locally modified but you still want missing/non-conflicting managed skills installed. It leaves every conflicting directory untouched, installs only missing or already-compatible skills, and reports the preserved conflicts. The default still refuses to overwrite conflicts; `--force` remains the only replacement route, and `--force`/`--skip-conflicts` are mutually exclusive.
 
-The managed browser skill is `browser-use`, which covers the user's signed-in browser and a task-owned isolated browser behind one local-first policy. `./scripts/install.sh` resolves the backend from `--browser`, then `$ASTACK_BROWSER`, then the recorded `$ASTACK_HOME/env.sh`, then `browser-use`. Browser Use is the only backend, so `browser-use` is the only accepted value; a selection recorded by a removed backend is migrated forward with a notice instead of stranding the host:
+The managed browser skill is `browser-use`, which covers the user's signed-in browser and a task-owned isolated browser behind one local-first policy. It is always part of the managed set, so `./scripts/install.sh` installs it with the rest of the skills and there is no backend selection to make or record:
 
 ```bash
-./scripts/install.sh --browser browser-use
+./scripts/install.sh --dry-run
 ```
 
 `--without NAME` remains the generic explicit exclusion for any managed skill: the name is never installed, never reported as a conflict, and never removed implicitly. For example, `--without commit` excludes that skill on this host.
 
-`scripts/check-repo.sh` reads `--browser browser-use`, then `$ASTACK_BROWSER`, then the `ASTACK_BROWSER` line in `$ASTACK_HOME/env.sh`, then the `browser-use` default. An explicit unsupported value is a usage error; a value recorded by a removed backend is reported and migrated forward, so a rerun on an old host still verifies the current skill set. It verifies the managed `browser-use` skill along with every other managed skill.
+`scripts/check-repo.sh` verifies the managed `browser-use` skill along with every other managed skill; it reads no browser selection.
 
-By default it checks every managed skill and reports every mismatch before exiting 1. Each mismatch lists its differing relative paths with the reason (missing entry, content, executable mode, type or symlink target), using the same tree comparison as the installer. Pass repeatable `--skill NAME` options to check only named skills; the browser selection is still validated. A named skill must exist in the repository. Usage errors exit 2, a clean check exits 0, and any mismatch or missing installed skill exits 1. The check requires `python3` for the shared tree comparison. This script checks installed/global equality only; `npm run check` runs the manifest verification first.
+By default it checks every managed skill and reports every mismatch before exiting 1. Each mismatch lists its differing relative paths with the reason (missing entry, content, executable mode, type or symlink target), using the same tree comparison as the installer. Pass repeatable `--skill NAME` options to check only named skills. A named skill must exist in the repository. Usage errors exit 2, a clean check exits 0, and any mismatch or missing installed skill exits 1. The check requires `python3` for the shared tree comparison. This script checks installed/global equality only; `npm run check` runs the manifest verification first.
 
 ```bash
 # Fast check of the skills changed in this task.
 ./scripts/check-repo.sh --skill implement --skill talk-human
 
-# The browser selection still has to agree with the named scope.
-./scripts/check-repo.sh --browser browser-use --skill browser-use
+# Check the managed browser skill on its own.
+./scripts/check-repo.sh --skill browser-use
 ```
 
-Astack's own `bash scripts/setup.sh --browser browser-use` selects the same way and records the choice in `env.sh`.
+Astack's own `bash scripts/setup.sh` installs the same managed set and records no browser selection in `env.sh`.
 
 Restart Pi, or run `/reload` in an existing Pi session. See the official [skills documentation](https://pi.dev/docs/latest/skills) for Pi's discovery rules.
 
@@ -105,7 +105,7 @@ If an installed skill was modified, uninstall refuses to remove it unless you ad
 | `ui-copy` | Writes and reviews interface text: cuts filler and restated labels while keeping required warnings, error text, labels and accessibility instructions. |
 | `typescript-best-practices` | Applies type-system rules to TypeScript work: discriminated unions, branded types, boundary validation, exhaustive variants, and schema-derived types. |
 
-These seventeen skills are the complete set this installer owns. `browser-use` is the only browser backend, so the default installs sixteen; the seventeenth, `computer-use`, is opt-in behind `--computer-use` because desktop automation should never arrive unrequested. Generic `--without` exclusions still apply, and `--without computer-use` always wins over enabling it. Some skills depend on others by name; install the complete set rather than copying only `implement`.
+These seventeen skills are the complete set this installer owns. `browser-use` is always included, so the default installs sixteen; the seventeenth, `computer-use`, is opt-in behind `--computer-use` because desktop automation should never arrive unrequested. Generic `--without` exclusions still apply, and `--without computer-use` always wins over enabling it. Some skills depend on others by name; install the complete set rather than copying only `implement`.
 
 ### Package-owned skills
 

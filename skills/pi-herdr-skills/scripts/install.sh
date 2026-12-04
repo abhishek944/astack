@@ -11,16 +11,15 @@ force=0
 dry_run=0
 skip_conflicts=0
 without=()
-browser_selection=""
-browser_explicit=0
 # Opt-in per invocation: only --computer-use on this run enables it.
 computer_use=0
 
 usage() {
   cat <<'EOF'
-Usage: scripts/install.sh [--force|--skip-conflicts] [--without NAME] [--browser BACKEND] [--dry-run] [--uninstall]
+Usage: scripts/install.sh [--force|--skip-conflicts] [--without NAME] [--dry-run] [--uninstall]
 
 Installs skills into ~/.agents/skills. No permission extension is required or installed.
+The managed browser skill is always browser-use; there is no backend selection.
 
   --dry-run         Show what would change.
   --force           Back up and replace conflicting managed files.
@@ -33,14 +32,6 @@ Installs skills into ~/.agents/skills. No permission extension is required or in
                     earlier opt-in, so no recorded or exported value can enable a
                     desktop automation skill. --without computer-use wins over it,
                     and an existing copy is never removed by either choice.
-  --browser BACKEND Managed browser skill selection. Browser Use is the only
-                    backend, so browser-use is the only accepted value and the
-                    default; it resolves from $ASTACK_BROWSER, then the
-                    ASTACK_BROWSER line in $ASTACK_HOME/env.sh, then browser-use.
-                    A recorded selection from a removed backend is migrated to
-                    browser-use with a notice; an explicit unknown value is an
-                    error. Skills outside the selection are never installed,
-                    reported as a conflict, or removed.
   --uninstall       Remove the installed skills this run selected. A skill this
                     run did not select is left in place, so a flagless uninstall
                     keeps an installed computer-use copy; pass --computer-use to
@@ -65,17 +56,6 @@ while [[ $# -gt 0 ]]; do
       [[ -n ${1#--without=} ]] || { echo "--without needs a skill name." >&2; exit 2; }
       without+=("${1#--without=}")
       ;;
-    --browser)
-      [[ $# -ge 2 && -n $2 && $2 != --* ]] || { echo "--browser needs a backend." >&2; exit 2; }
-      browser_selection=$2
-      browser_explicit=1
-      shift
-      ;;
-    --browser=*)
-      [[ -n ${1#--browser=} ]] || { echo "--browser needs a backend." >&2; exit 2; }
-      browser_selection=${1#--browser=}
-      browser_explicit=1
-      ;;
     --computer-use) computer_use=1 ;;
     --uninstall) mode=uninstall ;;
     -h|--help) usage; exit 0 ;;
@@ -90,32 +70,8 @@ if [[ $force -eq 1 && $skip_conflicts -eq 1 ]]; then
   exit 2
 fi
 
-# Resolve the selection the same way setup and check-repo do: explicit flag,
-# then $ASTACK_BROWSER, then the recorded env.sh, then the browser-use default.
-env_file="${ASTACK_HOME:-$HOME/.local/share/astack}/env.sh"
-if [[ -z $browser_selection ]]; then
-  browser_selection=${ASTACK_BROWSER:-}
-fi
-if [[ -z $browser_selection && -r $env_file ]]; then
-  browser_selection=$(sed -n 's/^export ASTACK_BROWSER="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$env_file" | head -n 1)
-fi
-browser_selection=${browser_selection:-browser-use}
-
-# Browser Use is the only browser backend this repository manages. A value
-# recorded by a removed backend is migrated forward once with a notice so a
-# rerun does not strand the host; an explicit unsupported value is a usage error.
-if [[ $browser_selection != browser-use ]]; then
-  if [[ $browser_explicit -eq 1 ]]; then
-    echo "Unknown --browser value: $browser_selection (browser-use is the only backend)." >&2
-    usage >&2
-    exit 2
-  fi
-  echo "Recorded browser selection '$browser_selection' is no longer supported; using browser-use." >&2
-  browser_selection=browser-use
-fi
-
-# The desktop automation skill joins the selection only when this invocation asked
-# for it; --without computer-use stays an explicit exclusion that wins over it.
+# The desktop automation skill joins the managed set only when this invocation
+# asked for it; --without computer-use stays an explicit exclusion that wins over it.
 if [[ $computer_use -eq 0 ]]; then
   without+=(computer-use)
 fi

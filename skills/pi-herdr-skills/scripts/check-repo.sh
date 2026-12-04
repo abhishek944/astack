@@ -4,33 +4,22 @@ set -euo pipefail
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 installed_root="$HOME/.agents/skills"
 
-# The browser backend is the only selection that changes the managed skill set.
-# It comes from the caller, the environment, or the selection setup recorded in
-# the generated env file. Nothing is inferred from the OS or from installed state.
-browser_selection=""
-browser_explicit=0
-# Opt-in per invocation: only --computer-use on this run verifies it.
+# Browser Use is always part of the managed set, so there is no browser
+# selection to resolve. Computer use is opt-in per invocation.
 computer_use=0
 requested_skills=()
 
 usage() {
   cat <<'EOF'
-Usage: scripts/check-repo.sh [--browser browser-use] [--computer-use] [--skill NAME]...
+Usage: scripts/check-repo.sh [--computer-use] [--skill NAME]...
 
 Verifies that the managed skills selected for this host match the repository.
 Without --skill it checks every managed skill and reports every mismatch before
 exiting, including the differing relative paths and reasons. With one or more
---skill options it checks only those named skills; the browser selection is still
-enforced. The comparison requires python3. This script checks installed/global
-equality only; run npm run check:manifest for the repository checksums and
-executable modes.
+--skill options it checks only those named skills. The comparison requires
+python3. This script checks installed/global equality only; run npm run
+check:manifest for the repository checksums and executable modes.
 
-  --browser BACKEND  Browser backend for this host. Browser Use is the only one, so
-                     browser-use is the only accepted value; it defaults from
-                     $ASTACK_BROWSER, then the ASTACK_BROWSER line in
-                     $ASTACK_HOME/env.sh, then browser-use. A recorded value from a
-                     removed backend is migrated forward with a notice; an explicit
-                     unknown value is an error.
   --computer-use     Also verify the managed computer-use skill. This run only: a
                      flagless run reports it NOT SELECTED and leaves an installed
                      copy untouched, even after an earlier opt-in, so no recorded or
@@ -51,16 +40,6 @@ usage_error() {
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --browser)
-      [[ $# -ge 2 ]] || usage_error "--browser requires a value"
-      browser_selection=$2
-      browser_explicit=1
-      shift
-      ;;
-    --browser=*)
-      browser_selection=${1#--browser=}
-      browser_explicit=1
-      ;;
     --computer-use) computer_use=1 ;;
     --skill)
       [[ $# -ge 2 && -n $2 ]] || usage_error "--skill requires a non-empty skill name"
@@ -76,24 +55,6 @@ while [[ $# -gt 0 ]]; do
   esac
   shift
 done
-
-env_file="${ASTACK_HOME:-$HOME/.local/share/astack}/env.sh"
-if [[ -z $browser_selection ]]; then
-  browser_selection=${ASTACK_BROWSER:-}
-fi
-if [[ -z $browser_selection && -r $env_file ]]; then
-  browser_selection=$(sed -n 's/^export ASTACK_BROWSER="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$env_file" | head -n 1)
-fi
-browser_selection=${browser_selection:-browser-use}
-
-if [[ $browser_selection != browser-use ]]; then
-  if [[ $browser_explicit -eq 1 ]]; then
-    printf 'ERROR: unknown browser selection: %s (browser-use is the only backend)\n' "$browser_selection" >&2
-    exit 2
-  fi
-  printf 'NOTICE: recorded browser selection %s is no longer supported; verifying browser-use\n' "$browser_selection"
-  browser_selection=browser-use
-fi
 
 # Computer use is opt-in per invocation, so an unselected desktop automation skill
 # is reported and never verified or removed. An explicit request for it while it
@@ -190,13 +151,12 @@ for name in ${scope[@]+"${scope[@]}"}; do
 done
 
 if [[ $problems -gt 0 ]]; then
-  printf 'ERROR: %d problem(s) found (checked %d skill(s); browser: %s)\n' \
-    "$problems" "$checked" "$browser_selection" >&2
+  printf 'ERROR: %d problem(s) found (checked %d skill(s))\n' "$problems" "$checked" >&2
   exit 1
 fi
 
 if [[ ${#requested_skills[@]} -gt 0 ]]; then
-  printf 'PASS: named repository skills match shared global skills (browser: %s)\n' "$browser_selection"
+  printf 'PASS: named repository skills match shared global skills\n'
 else
-  printf 'PASS: repository skills match shared global skills (browser: %s)\n' "$browser_selection"
+  printf 'PASS: repository skills match shared global skills\n'
 fi

@@ -20,7 +20,7 @@ npm run setup:check               # same as --check, after Node exists
 | Packages | Runs each package's own `npm ci`/`npm install` and `build` where defined. No workspaces, hoisting, or shared lockfile. |
 | Pi registration | Merges the 11 local package paths into the Pi agent `settings.json`, replacing same-name entries from older checkouts/npm/git, and verifies with `pi list`. |
 | Shared skills | Runs `skills/pi-herdr-skills/scripts/install.sh`. Modified global skills are preserved and reported, never force-replaced. |
-| Browser | Explicit `--browser browser-use` skill selection; Browser Use is the only backend and the default. Setup installs the managed `browser-use` skill and reports the CLI it finds. It never installs that CLI, launches a browser, signs in to Browser Use Cloud or registers an MCP server. |
+| Browser | Browser Use is the only browser integration, so its managed `browser-use` skill is always installed and the CLI it finds is reported. Setup never installs that CLI, launches a browser, signs in to Browser Use Cloud or registers an MCP server. |
 | Herdr | Reuses `hc`/`herdr-app` or runs the official installers. GUI capability is reported separately from binary presence and is informational: `AgentCreate` defaults to Core-only and needs a window only when the caller passes `present: true`. |
 | Cua | Opt-in only (`--computer-use`). When selected, reuses/installs the local Cua Driver on desktop hosts, reports macOS permission status read-only, and on macOS registers the signed-app no-overlay MCP launcher, migrating the exact old bare `cua-driver mcp` entry; Linux keeps direct `cua-driver mcp`. Custom entries are preserved. By default setup installs no driver, registers no `cua-driver` MCP server and leaves an existing one untouched. |
 | Desktop | Opt-in only (`--desktop`): Xvfb + full XFCE + session D-Bus + AT-SPI + ffmpeg, wired through a systemd user unit. The default path never installs a GUI. |
@@ -44,11 +44,6 @@ A version command never proves GUI readiness. Herdr app, Cua, and desktop use ar
 --agent-dir DIR          Pi agent config directory (default $PI_CODING_AGENT_DIR or ~/.pi/agent).
 --report-dir DIR         Write setup-report.md, setup-report.json and logs there.
 --skip LIST              Skip groups: runtimes,packages,skills,desktop,chrome,browser,herdr,cua,slack.
---browser BACKEND        Browser backend: browser-use, the only supported value and
-                         the default. Explicit; never inferred from the OS. Reused from
-                         the recorded env.sh on rerun, and a selection recorded by a
-                         removed backend is migrated forward with a notice. Installs
-                         the managed browser-use skill; the CLI stays user-installed.
 --computer-use           Opt in to computer use for this run only: install or reuse the Cua
                          Driver, report its permission status, register the cua-driver MCP
                          launcher and install the managed computer-use skill. Never inferred
@@ -85,16 +80,9 @@ Nothing is written to `env.sh` for this choice and nothing is read back from it,
 
 Opt-in changes only installation and verification. A flagless run never removes an existing Cua Driver, `cua-driver` MCP entry or `computer-use` skill, never edits their arguments, and never touches the Cua launcher in `scripts/mcp/`. `skills/pi-herdr-skills/scripts/install.sh` and `check-repo.sh` follow the same per-invocation rule: a flagless run reports `computer-use` as `NOT SELECTED` and leaves an installed copy alone, so `npm run check:skills` passes with 16 managed skills and verifies 17 only when `--computer-use` is passed to it.
 
-## Browser backend selection
+## Browser skill
 
-The backend is declared, never inferred. Nothing about the host OS, the architecture, or the apps that happen to be installed selects it. Browser Use is the only backend, so `browser-use` is the only accepted value and the default.
-
-```bash
-bash scripts/setup.sh --check --browser browser-use
-bash scripts/setup.sh --browser browser-use
-```
-
-`--browser browser-use` installs the managed `browser-use` skill from `skills/pi-herdr-skills/skills/browser-use/SKILL.md`, which is listed in `skills-manifest.json` and mirrored to `~/.agents/skills/browser-use/` by the shared installer. Setup reports two rows for it: `browser` for the selected backend and `browser-use-cli` for the CLI version it finds, or `manual` with the install pointer. It never installs that CLI, launches a browser, signs in to Browser Use Cloud, or registers an MCP server.
+Browser Use is the only browser integration, so there is no backend choice to make and no recorded selection to reuse. Every run that does not skip the skills phase installs the managed `browser-use` skill from `skills/pi-herdr-skills/skills/browser-use/SKILL.md`, which is listed in `skills-manifest.json` and mirrored to `~/.agents/skills/browser-use/` by the shared installer. Setup reports two rows for it: `browser` for the managed skill and `browser-use-cli` for the CLI version it finds, or `manual` with the install pointer. It never installs that CLI, launches a browser, signs in to Browser Use Cloud, or registers an MCP server.
 
 The CLI itself stays user-installed at an exact pin, which is what the skill documents:
 
@@ -104,9 +92,9 @@ uv tool install 'browser-use==1.0.9'
 
 A locally modified installed `browser-use` is preserved; setup reports the shared-skill conflict and leaves the edit in place.
 
-`--skip browser` leaves the managed browser skill exactly as it is: the shared-skill phase syncs and verifies only the non-browser set, installs no browser skill, and does not move or remove an existing one. The backend check is reported as skipped.
+`--skip browser` leaves the managed browser skill exactly as it is: the shared-skill phase syncs and verifies only the non-browser set, installs no browser skill, and does not move or remove an existing one.
 
-The selection is written to `env.sh` as `ASTACK_BROWSER` and reused by later runs that omit `--browser`, so a rerun cannot silently switch a host back. A value recorded by a removed backend is migrated to `browser-use` with a notice rather than stranding the host, and an explicit unsupported value is a usage error. `skills/pi-herdr-skills/scripts/check-repo.sh` (and therefore `npm run check:skills`) reads the same value in the same order and verifies the managed `browser-use` skill with the rest of the set.
+`env.sh` records only `ASTACK_HOME` and the user-local `PATH` entry; it holds no browser selection. `skills/pi-herdr-skills/scripts/check-repo.sh` (and therefore `npm run check:skills`) verifies the managed `browser-use` skill with the rest of the set.
 
 The Aside browser and the OpenCode Browse integrations are retired. Setup does not install, verify or remove their global skill directories, so inspect and remove any leftover `~/.agents/skills/aside-browser/` and `~/.agents/skills/opencode-browse/` copies yourself after installing Browser Use.
 
@@ -123,7 +111,7 @@ Object-form package entries keep their `extensions`, `skills`, `prompts`, and `t
 
 The shared-skill installer is conflict-safe: if a global skill was modified, the setup reports `manual` with the conflict names and still installs missing/non-conflicting skills using its additive `--skip-conflicts` mode. Conflicting same-name skills are left untouched. Review the diff, then rerun `skills/pi-herdr-skills/scripts/install.sh --force` only if replacement is intended; it backs up first. The default installer still refuses conflicts.
 
-`~/.agents/skills` is also where the managed browser and desktop skills land: `--browser browser-use` installs the `browser-use` skill, and `--computer-use` adds `computer-use`. `skills/pi-herdr-skills/scripts/install.sh --browser browser-use [--computer-use]` selects the same managed set directly, with `browser-use` as the default and computer use off unless asked for; `--without NAME` marks a managed skill as not selected for a host: it is never installed, never reported as a conflict, and never removed.
+`~/.agents/skills` is also where the managed browser and desktop skills land: every run installs the `browser-use` skill, and `--computer-use` adds `computer-use`. `skills/pi-herdr-skills/scripts/install.sh [--computer-use]` installs the same managed set directly, with `browser-use` always included and computer use off unless asked for; `--without NAME` marks a managed skill as not selected for a host: it is never installed, never reported as a conflict, and never removed.
 
 ## Reload
 
@@ -143,7 +131,7 @@ Tested on macOS 27.0.1 arm64 with Homebrew. Existing Node, Python, Pi, uv, hc, h
 
 Cua MCP clients use `scripts/mcp/cua-driver-macos` with the signed app executable as its first argument. At MCP launch (not during setup), it starts/reuses `CuaDriver.app` through LaunchServices with `serve --no-overlay`, then runs the native proxy with `mcp --socket` pointing to the standard user socket. An explicit socket prevents the proxy from racing startup and launching a second, overlay-enabled daemon. Cua owns connection readiness; no polling loop or extra service is added. A cold-start JSON-RPC handshake and the existing-service path were verified with Cua Driver 0.38.0. This removes the visual agent cursor, not computer input or capture, and avoids the invisible full-display window that caused Backdrop 3.0 desktop animation to pause. Existing overlay-enabled daemons are not killed by the launcher; quit that service once when adopting this configuration. Independently launched clients/manual daemons must also select no-overlay mode. Linux startup is unchanged.
 
-Browser Use is user-installed on macOS and Linux through `uv`, which this repository's setup already reuses. `--browser browser-use` installs the managed skill only: setup never runs `browser-use login`, `browser-use install`, `browser-use --cli-mcp` or a browser launch, and never registers an MCP server. The `browser-use-cli` row reports the CLI version, or `manual` with the install pointer when the CLI is not on `PATH`.
+Browser Use is user-installed on macOS and Linux through `uv`, which this repository's setup already reuses. Setup installs the managed skill only: it never runs `browser-use login`, `browser-use install`, `browser-use --cli-mcp` or a browser launch, and never registers an MCP server. The `browser-use-cli` row reports the CLI version, or `manual` with the install pointer when the CLI is not on `PATH`.
 
 If Chrome is missing, the installer tries the Homebrew cask. A cask that needs interactive permission is reported `manual` with the download page; it does not block the rest of setup. Every detected/downloaded Chrome binary is validated with a safe `--version` probe. On Linux, Chrome download/extraction checks the `unzip` prerequisite and installs it through the detected package manager only when root/passwordless sudo is available; otherwise it is reported `manual`. A binary that fails because shared libraries are missing triggers the documented apt library install only in install mode with privileges. Downloads are extracted in an installer-owned temporary directory and published only after a runnable binary is found; an existing owned directory is preserved under `chrome.previous.<stamp>` rather than deleted, so interrupted downloads do not poison later runs.
 
@@ -359,10 +347,10 @@ bash scripts/setup.sh --report-dir /tmp/astack-setup-report
 pi list
 pi mcp list                 # inspect, do not paste secrets
 npm run check               # package typecheck/build/pack + service build
-npm run check:skills        # skill manifest and shared skills match the global install for this host's selection
+npm run check:skills        # skill manifest and shared skills match the global install
 ```
 
-`npm run check:skills` verifies the checksums and executable modes in `skills/pi-herdr-skills/skills-manifest.json`, then verifies exactly the selected managed set. It reads `--browser`, then `ASTACK_BROWSER`, then the recorded `env.sh`, then defaults to `browser-use`; source `"$HOME/.local/share/astack/env.sh"` (or export `ASTACK_BROWSER`) before running it outside the recorded shell. It verifies the managed `browser-use` skill with the rest of the set.
+`npm run check:skills` verifies the checksums and executable modes in `skills/pi-herdr-skills/skills-manifest.json`, then verifies that the managed set for this host matches `~/.agents/skills`. It always verifies the managed `browser-use` skill and adds `computer-use` only when it is passed `--computer-use`. No browser selection is read from the environment or `env.sh`.
 
 `--check` never installs, builds, writes stamps, or changes `settings.json`/`mcp.json`; it only reads and writes the requested report. Package checks report `ready` for current dependencies with an existing build output, and `manual` when a build is missing.
 

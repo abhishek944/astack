@@ -4,7 +4,7 @@
 // Each package and service is independent: no npm workspaces, no hoisting, no
 // shared lockfile. This script only runs each directory's own lifecycle.
 // --skill NAME (repeatable, or --skill=NAME) scopes only the installed-global
-// skill comparison; check-repo.sh still validates names and browser selection.
+// skill comparison; check-repo.sh still validates skill names.
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
