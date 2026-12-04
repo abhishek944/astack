@@ -87,6 +87,7 @@ If an installed skill was modified, uninstall refuses to remove it unless you ad
 
 | Skill | Purpose |
 | --- | --- |
+| `astack-version-sync` | Reconciles checkout, GitHub `main`, npm and this machine's global Pi versions per independently versioned unit, publishing only eligible packages through the dispatch-only trusted-publisher workflow. |
 | `browser-use` | Drives a browser through the Browser Use CLI or MCP server. Defaults to a local task-owned browser, reaches the user's signed-in session only with explicit live authorization, and verifies every action from fresh observations. |
 | `commit` | Creates local milestone commits for coherent, workable, owned changes after verification. `implement` discovers and invokes it automatically; it never pushes, merges, tags, or releases. |
 | `computer-use` | Operates desktop apps through local Cua Driver MCP with grounded input, screenshot forwarding, and verified outcomes. Opt-in: installed only with `--computer-use`. |
@@ -104,7 +105,7 @@ If an installed skill was modified, uninstall refuses to remove it unless you ad
 | `ui-copy` | Writes and reviews interface text: cuts filler and restated labels while keeping required warnings, error text, labels and accessibility instructions. |
 | `typescript-best-practices` | Applies type-system rules to TypeScript work: discriminated unions, branded types, boundary validation, exhaustive variants, and schema-derived types. |
 
-These sixteen skills are the complete set this installer owns. `browser-use` is the only browser backend, so the default installs fifteen; the sixteenth, `computer-use`, is opt-in behind `--computer-use` because desktop automation should never arrive unrequested. Generic `--without` exclusions still apply, and `--without computer-use` always wins over enabling it. Some skills depend on others by name; install the complete set rather than copying only `implement`.
+These seventeen skills are the complete set this installer owns. `browser-use` is the only browser backend, so the default installs sixteen; the seventeenth, `computer-use`, is opt-in behind `--computer-use` because desktop automation should never arrive unrequested. Generic `--without` exclusions still apply, and `--without computer-use` always wins over enabling it. Some skills depend on others by name; install the complete set rather than copying only `implement`.
 
 ### Package-owned skills
 
@@ -214,6 +215,7 @@ These skills apply across tasks, so each shared concern needs one owner. The own
 
 | Concern | Owner | Boundary |
 | --- | --- | --- |
+| Version drift across checkout, GitHub, npm and the global Pi | `astack-version-sync` | Sequences the reconciliation; `release-status` keeps publication semantics and the bounded trusted-publisher authorization, and no drift report publishes anything by itself. |
 | Tracked work, artifact paths, self-or-delegate choice, review decision, final report | `implement` | Does not select models or perform independent review; `herdr` and `model-routing-policy` own delegation mechanics. |
 | User-facing replies | `talk-human` | Messages only, not repository docs, code comments or interface text. |
 | TypeScript files | `typescript-best-practices` | Type-system rules only; module design and product behavior stay with their owners. |

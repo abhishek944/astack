@@ -7,6 +7,8 @@ description: "Check Astack npm release drift and follow the standing authorizati
 
 Use this skill for Astack release questions. The repository is a container of independently versioned packages; never treat it as a workspace or publish several packages as one transaction.
 
+For the end-to-end reconciliation across the checkout, GitHub `main`, npm and this machine's global Pi, use the `astack-version-sync` skill. It composes this skill's status, publication and trusted-publisher rules rather than restating them.
+
 ## Read-only check
 
 Run the status CLI from the repository root:

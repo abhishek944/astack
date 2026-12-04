@@ -1,7 +1,12 @@
 {
   "snapshot": "2026-12-04",
-  "skills": 16,
+  "skills": 17,
   "files": [
+    {
+      "path": "skills/astack-version-sync/SKILL.md",
+      "sha256": "626bc94145c746ee98e3b589c087d0cfad98acf7d288fe4ffcc28a6a16d17cb8",
+      "executable": false
+    },
     {
       "path": "skills/browser-use/SKILL.md",
       "sha256": "dbe4d2699fba6c83c35a72ad4bc248be3303eb3b989600ce8b9ecc613de4f598",
@@ -49,7 +54,7 @@
     },
     {
       "path": "skills/release-status/SKILL.md",
-      "sha256": "fcb59b50741d191f67f67de38402295010d071ea6533b9c99365c1d6ccf0b64d",
+      "sha256": "a7485297a5cf74df97c33c0a0a52d4410a17087b95821a6f20a62528346a2536",
       "executable": false
     },
     {

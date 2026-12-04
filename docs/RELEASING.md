@@ -2,6 +2,8 @@
 
 Astack publishes each package independently. The root is private and has no npm workspaces or shared lockfile. Release status is read-only; publication is a separate GitHub Actions run started only by an explicit workflow dispatch, either by a user or by an assistant acting under the user's standing Astack publication authorization within the current task's scope.
 
+The `astack-version-sync` skill sequences the whole reconciliation across the checkout, GitHub `main`, npm and this machine's global Pi installation. This document stays the authority for release states, publication boundaries and trusted-publisher rules.
+
 ## Check release state
 
 From the repository root:

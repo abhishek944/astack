@@ -83,7 +83,7 @@ bash scripts/setup.sh                       # this run opts out again; nothing i
 
 Nothing is written to `env.sh` for this choice and nothing is read back from it, so there is no stored value to override and no way for an earlier run to enable desktop automation later. `--desktop` stays independent and does not imply `--computer-use`; a Linux host that wants both passes both on the same command.
 
-Opt-in changes only installation and verification. A flagless run never removes an existing Cua Driver, `cua-driver` MCP entry or `computer-use` skill, never edits their arguments, and never touches the Cua launcher in `scripts/mcp/`. `skills/pi-herdr-skills/scripts/install.sh` and `check-repo.sh` follow the same per-invocation rule: a flagless run reports `computer-use` as `NOT SELECTED` and leaves an installed copy alone, so `npm run check:skills` passes with 15 managed skills and verifies 16 only when `--computer-use` is passed to it.
+Opt-in changes only installation and verification. A flagless run never removes an existing Cua Driver, `cua-driver` MCP entry or `computer-use` skill, never edits their arguments, and never touches the Cua launcher in `scripts/mcp/`. `skills/pi-herdr-skills/scripts/install.sh` and `check-repo.sh` follow the same per-invocation rule: a flagless run reports `computer-use` as `NOT SELECTED` and leaves an installed copy alone, so `npm run check:skills` passes with 16 managed skills and verifies 17 only when `--computer-use` is passed to it.
 
 ## Browser backend selection
 

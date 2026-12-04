@@ -61,10 +61,11 @@ The tables below list the current source-of-record surface: registered tool name
 
 ### Standalone global skills
 
-`skills/pi-herdr-skills` owns these sixteen standalone skills; a default setup installs fifteen of them, because `computer-use` is opt-in behind `--computer-use`. Browser Use is the only browser backend, selected with `--browser browser-use`. No browser automation CLI is provisioned by setup; the `browser-use` skill documents the exact pin to install separately. None of these skills is bundled by a package.
+`skills/pi-herdr-skills` owns these seventeen standalone skills; a default setup installs sixteen of them, because `computer-use` is opt-in behind `--computer-use`. Browser Use is the only browser backend, selected with `--browser browser-use`. No browser automation CLI is provisioned by setup; the `browser-use` skill documents the exact pin to install separately. None of these skills is bundled by a package.
 
 | Skill | Purpose | Invocation |
 |---|---|---|
+| `astack-version-sync` | Reconcile checkout, GitHub `main`, npm and this machine's global Pi versions per independently versioned unit: bump changed units, verify, commit, push, publish eligible packages, and reconcile the registered extensions. | `/skill:astack-version-sync` |
 | `browser-use` | Drive a browser through the Browser Use CLI or MCP server: local-first and task-owned by default, the user's signed-in session only with explicit live authorization, verified from fresh observations. | `/skill:browser-use` |
 | `commit` | Create local milestone commits for coherent, workable, owned changes after verification; never push, merge, tag, or release. | Invoked automatically by `implement`, or `/skill:commit` |
 | `computer-use` | Operate desktop apps through the local Cua Driver with accessibility elements and verified outcomes. Opt-in via `setup --computer-use`; never installed or verified by a default run. | `/skill:computer-use` |
@@ -176,7 +177,7 @@ The package-owned `herdr` and `model-routing-policy` skills ship with `packages/
 
 The `here-now` skill is retired. Its source, global install, provenance files, and installer entries were removed. The independent here.now delivery backend inside `pi-decisions` is unaffected and keeps its own configuration and credentials.
 
-The remaining shared skills are `browser-use`, `commit`, `push`, `computer-use`, `implement`, `release-status`, `retro`, and `talk-human`; they stay global and follow the contract above.
+The remaining shared skills are `astack-version-sync`, `browser-use`, `commit`, `push`, `computer-use`, `implement`, `release-status`, `retro`, and `talk-human`; they stay global and follow the contract above.
 
 Run `npm run check:skills` after any skill edit.
 
