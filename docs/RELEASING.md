@@ -86,6 +86,47 @@ The workflow publishes one package per run. A failed or blocked package does not
 
 After the run finishes, verify the outcome on the registry rather than from the run's own success message, for example `npm view <name> version` and `npm view <name> dist-tags`. Record the per-package version, commit, run URL, and the observed registry state. A matching version in the registry is immutable, so it is a stop condition and never a reason to retry.
 
+## After the push: sync the local Pi installation
+
+A push, a publication, and an update of the Pi installed on this machine are three separate actions. A push makes a commit available; `publish.yml` puts one package version on npm from that exact commit; neither one changes what the Pi processes on this machine already have loaded.
+
+The global Pi here registers the Astack packages by checkout path (`~/.pi/agent/settings.json` entries such as `../../Documents/astack/packages/pi-tasks`). Pi loads a local source from the resolved path without copying, so `pi update --extensions` cannot move it and a published npm version never reaches it. What Pi runs is that checkout's `pi.extensions` entry at the commit the checkout is on: normally `dist/` (built), while `pi-classifier` and `pi-research` load `src/` directly. `packages/pi-web-access` is the exception: the global entry stays the upstream `npm:pi-web-access`, and the scoped `@abhishek944/pi-web-access` publication exists for consumers, not for this installation.
+
+After a push, hold this identity chain and check it instead of assuming it:
+
+```text
+release commit = the checkout commit the local Pi resolves = the commit publish.yml builds = a fresh local build of that same source
+```
+
+### Steps
+
+1. Confirm the checkout. `git rev-parse HEAD` must be the pushed commit, `git status --short` must be clean for the changed packages, and `git ls-remote origin refs/heads/main` must report the same commit. If the push came from another checkout or worktree, fast-forward this one with `git pull --ff-only` instead of editing around the difference.
+2. Install and build every changed package (`npm ci` then `npm run build` in the package; `npm run verify` at the root installs and builds every unit). Pi keeps serving the previous `dist/` until this succeeds, so a source edit alone is not a handoff.
+3. Mirror changed shared skills (`skills/pi-herdr-skills/scripts/install.sh`), update `skills-manifest.json` for the changed files, and pass `npm run check:skills`. Follow the root `AGENTS.md` handoff rules for conflict backups and installed copies.
+4. Publish the changed packages through `.github/workflows/publish.yml` only when publication is inside the current task's scope, using the `release-status` skill's checks: a blocker-free `local-ahead` report on the pushed commit, `--verify-target`, then one dispatch per package. A push never publishes anything by itself.
+5. Verify what this machine will load: `npm run pi:status` (add `--strict` for a nonzero exit, `--format json` for tooling, `--package <name>` to scope). It reports the checkout commit, every registered package source, whether it resolves to this checkout, the manifest version, the loaded artifact, a build-older-than-source signal, and package dirtiness. It reads only local configuration and files; use `npm run release:status` for the registry side.
+6. Run `/reload` in the running Pi, or restart it: a process keeps the code it loaded at startup. Then exercise the changed tool, command, or behavior and state the observed result. A build that nobody loaded is not a verified handoff.
+7. Report the chain: commit, per-package version and registry state, the reload, and the behavior you exercised. Keep a package out of the report if its own checks did not pass.
+
+### When the chain breaks
+
+| `npm run pi:status` shows | Meaning | Action |
+| --- | --- | --- |
+| `external-source` (`other local`) | `settings.json` registers a different checkout or copy, so this checkout is not what Pi loads | Re-register this checkout with `bash scripts/setup.sh`; `SETUP.md` owns registration and config preservation |
+| `build-stale` | Source is newer than the built artifact | `npm run build` in that package, then `/reload` |
+| `artifact-missing` | `dist/` was cleaned, never built, or the manifest entry is wrong | Build the package and check its `pi.extensions` path |
+| `dirty-package` | The package has uncommitted or untracked files, so the loaded code is not the pushed commit | Commit the owned change, or restore and rebuild from the pushed commit |
+| `source-missing` | The registered path no longer exists | Fix the registration; rebuilding cannot help |
+| a registry version that differs from the checkout | Unpublished local changes, or a checkout behind npm | `npm run release:status -- --package <name>`; publish only in-scope eligible packages |
+
+Changed behavior that still looks old after a correct build means the reload did not happen. Re-run `/reload` and exercise the flow again before reporting.
+
+### npm-registered layout
+
+A machine can instead register the published sources (`pi install npm:@abhishek944/pi-tasks@<version>`). Then `pi update --extensions` follows the registry, `pi list` shows npm paths, and `npm run pi:status` reports those entries as `npm`. Two consequences follow: a package must be published before that machine can run it, and local uncommitted edits stop being what runs. Switching an existing installation is a change to the user's global Pi configuration, not part of this workflow, and this repository deliberately registers checkouts (`SETUP.md`, `scripts/setup.sh`), so the checkout layout stays the default.
+
+None of these steps publishes locally, supplies a token or OTP, disables the `npm-publish` environment, or bypasses the trusted-publisher path.
+
 ## One-time setup and trusted publishers
 
 Human account access remains required for package ownership and write access, npm 2FA, GitHub environment reviewers, first-publish bootstrap, and correcting a mismatched existing publisher. The user's standing authorization permits the assistant to add the specified Astack GitHub Actions trusted publisher for existing packages, including a single package, when setup is within the current task's scope and no stronger or more specific instruction prohibits it. This setup authority covers only the specified npm publisher entries, not tokens, 2FA approvals, or changes to other npm or GitHub settings. Publication has its own standing authorization and must independently be within task scope.

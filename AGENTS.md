@@ -20,7 +20,7 @@ Astack is a container repository. Treat each unit as independent unless a task e
 
 Use non-unit lifecycle checks: `npm run typecheck`, `npm run build`, `npm pack --dry-run` (or `npm run check` at the root), plus `npm run check:skills` after skill changes. Do not add unit tests unless the user explicitly asks for them.
 
-Pi loads the packages registered in `~/.pi/agent/settings.json` from these checkout paths, so source changes are not live until that package's `dist/` is rebuilt and Pi reloads. Before reporting an install-affecting change complete:
+Pi loads the packages registered in `~/.pi/agent/settings.json` from these checkout paths, so source changes are not live until that package's `dist/` is rebuilt and Pi reloads. That registration is checkout-based: `pi list` prints the resolved path, `pi update --extensions` cannot move a local source, and a published npm version never reaches this installation. `npm run pi:status` reports what this machine would load and which commit it comes from. Before reporting an install-affecting change complete:
 
 1. Build every changed package (`npm run build` in the package, or the root `npm run check`). Confirm the artifact Pi actually loads (`pi.extensions`, normally `dist/index.js`) contains the change; a stale `dist/` serves the old behavior even from current source.
 2. Mirror changed shared skills with `skills/pi-herdr-skills/scripts/install.sh`, update `skills-manifest.json` for the changed files, and pass `npm run check:skills`. Replace an installed copy only when it is a stale managed version, never a local edit, and let the installer back it up first.
@@ -36,6 +36,7 @@ Publication runs only through `.github/workflows/publish.yml`. `docs/RELEASING.m
 3. Verify and bump only the packages this task changed: the version in that package's `package.json` and the matching version fields in its own `package-lock.json`. Then run the package checks (`npm run check` at the root) and `npm run check:skills` after skill changes.
 4. Commit through the `commit` skill, and push through the `push` skill only on an explicit push request. A commit or push is not publication.
 5. Require a blocker-free report only once the bump is committed. After the push, `npm run release:status -- --package <name> --format json` on the dispatch commit must show `local-ahead` with no blockers. Before that commit the same check reports `dirty-tree`, because the bump itself is uncommitted, and that is expected rather than a stop. Then validate with `--verify-target`, dispatch `publish.yml`, and confirm that exact version on the registry. Report every package separately, because a blocked package says nothing about the next one.
+6. After the push, sync this machine's Pi installation: rebuild the changed packages, mirror changed skills, run `npm run pi:status --strict`, then `/reload` and exercise the changed behavior. Follow "After the push: sync the local Pi installation" in `docs/RELEASING.md`. A push or a publication does not update a running Pi by itself.
 
 These steps grant no extra authority. A local `npm publish`, a long-lived token, an OTP or code supplied by the agent, and any account or permission change beyond the documented trusted-publisher entry stay out of bounds.
 

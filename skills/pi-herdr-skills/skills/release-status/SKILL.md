@@ -1,6 +1,6 @@
 ---
 name: release-status
-description: "Check Astack npm release drift and follow the standing authorization for package publishing and trusted-publisher setup. Use when asked about package release readiness, version drift, trusted publishing, or publishing Astack packages."
+description: "Check Astack npm release drift and follow the standing authorization for package publishing and trusted-publisher setup, including the post-push local Pi sync. Use when asked about package release readiness, version drift, trusted publishing, or publishing Astack packages."
 ---
 
 # Astack release status
@@ -56,6 +56,14 @@ For each target, resolve the exact package directory from the current task's sco
 Use only nonsecret browser observations and `npm trust list <package>` when available. The assistant must never read, request, transcribe, screenshot, log, or store passwords, OTPs, recovery codes, tokens, or other secrets. Stop at any password, 2FA or OTP, consent, recovery, or ambiguous-account prompt; the user completes those approvals in their own session. OIDC remains the only credential used by the publication workflow.
 
 First-publish bootstrap is a separate human-owned action, not part of trusted-publisher setup. npm cannot register a publisher for a package that does not exist, so the assistant must not bootstrap, publish, or test-publish under setup authorization. A newly registered publisher may expire until it completes a successful publish; that fact alone does not make publication part of the current task.
+
+## Local Pi after a push or a publish
+
+A publication does not update the Pi installed on the machine that dispatched it. Astack's global Pi registers these packages from checkout paths, so it runs that checkout's built `pi.extensions` entry at the checked-out commit, not the npm tarball, and `pi update --extensions` cannot move a local source.
+
+After a push, and after any in-scope publication, finish the handoff in the checkout: rebuild the changed packages, mirror changed shared skills, run `npm run pi:status --strict`, then `/reload` and exercise the changed behavior. `npm run pi:status` reports each registered source, whether it resolves to this checkout, the manifest version, the loaded artifact and build staleness without reading the registry; pair it with `npm run release:status` for npm state. Report the commit, version, registry outcome, reload, and observed behavior. A build that nobody loaded is not a verified handoff.
+
+Registering a machine from npm instead (`pi install npm:@abhishek944/<package>@<version>`) is a user decision: it changes global Pi configuration and makes publication a prerequisite for local use. This skill does not switch an existing installation. Steps and failure modes are in `docs/RELEASING.md` under "After the push: sync the local Pi installation".
 
 ## Boundaries
 

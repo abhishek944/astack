@@ -126,6 +126,7 @@ Install and upgrade behavior is unchanged: `package.json` names, versions, `expo
 npm run check           # package typecheck/build/pack dry-run (where defined) + service typecheck/build
 npm run verify          # install each directory first, then run npm run check
 npm run check:skills    # verify the skill manifest, then the global skill copies
+npm run pi:status       # read-only report of what this machine's Pi loads for Astack
 npm run release:status  # read-only npm registry, Git tag, worktree and pack drift report
 node scripts/check.mjs --all   # npm run check plus the skills check
 ```
@@ -134,14 +135,15 @@ node scripts/check.mjs --all   # npm run check plus the skills check
 - `npm run verify` runs `npm ci` in directories that have a lockfile and `npm install --no-package-lock` in `pi-firstmate` (the only unit without one), then runs the same checks.
 - `npm run check:skills` verifies `skills/pi-herdr-skills/skills-manifest.json` against the repository, then compares the selected `skills/*` entries with `~/.agents/skills/*`. It requires those global installs and does not touch package builds. The selection comes from `--browser`, then `$ASTACK_BROWSER`, then `~/.local/share/astack/env.sh`, then `browser-use`. Add `-- --skill NAME` (repeatable, or `--skill=NAME`) to scope the global comparison; `bash skills/pi-herdr-skills/scripts/check-repo.sh --skill NAME` remains available for the global comparison alone. `--skill` still enforces the browser selection and does not replace the manifest check.
 - `npm run release:status` reads local Git, GitHub `main`, and npm state only; use `--strict` as a gate and `--format json` for machine-readable output. See [docs/RELEASING.md](docs/RELEASING.md).
+- `npm run pi:status` reads this machine's Pi configuration and local files only. It reports the commit of the checkout Pi resolves, whether each registered package comes from this checkout, the loaded artifact, and whether a build is older than its source; use `--strict` to exit nonzero on a defect. It never reads npm, so pair it with `npm run release:status`. See the post-push sync section in [docs/RELEASING.md](docs/RELEASING.md).
 - None of these commands creates or runs unit tests.
 
 ## Install and cutover
 
 Current Pi installations keep working because the original repositories remain in place. Distribution paths are unchanged except for the pi-ask consolidation into pi-research:
 
-- Published on npm: `pi install npm:@abhishek944/pi-classifier`, `pi-image-gen`, `pi-loop-monitor`, `pi-tasks`. The registry version may be older than the local `package.json`; publishing requires explicit user authorization through the dispatch workflow and was not performed during migration. The published `@abhishek944/pi-ask` package still installs, but this checkout replaces it with `pi-research`.
-- Not published on npm: `pi-decisions`, `pi-firstmate`, `pi-grill-me`, `pi-herdr`, `pi-research`, `pi-review`, `pi-schedulers`, and `pi-visuals` install from a local checkout, for example `pi install ./astack/packages/<package>` or the original checkout path. `pi-grill-me`, `pi-review`, and `pi-visuals` are skill-only packages; they have no extension code or runtime tools. `pi-research` bundles the `/ask` extension, its reusable read-only guard, and the research, read-flows, and design-council skills.
+- Published on npm: every package, as `npm:@abhishek944/<package>`. A registry version can lag the local `package.json` until an authorized `publish.yml` dispatch runs, and none was performed during the migration. The published `@abhishek944/pi-ask` package still installs, but this checkout replaces it with `pi-research`.
+- A checkout install and an npm install are separate choices: this repository's own machines register checkouts, so their Pi runs the checkout's build at the checked-out commit rather than the registry copy. `pi-grill-me`, `pi-review`, and `pi-visuals` are skill-only packages; they have no extension code or runtime tools. `pi-research` bundles the `/ask` extension, its reusable read-only guard, and the research, read-flows, and design-council skills.
 - Git sources target a repository URL as a whole; Pi has no subdirectory syntax for `pi install git:`. Do not point a git install at Astack expecting a nested package.
 
 Installed-path cutover is user-owned and was not applied during the migration. To switch local-path installs to Astack, update the corresponding entries in `~/.pi/agent/settings.json`:

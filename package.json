@@ -10,6 +10,7 @@
     "check": "node scripts/check.mjs",
     "verify": "node scripts/check.mjs --install",
     "check:skills": "node scripts/check.mjs --skills",
+    "pi:status": "node scripts/pi-status.mjs",
     "release:status": "node scripts/release-status.mjs"
   },
   "engines": {
