@@ -87,7 +87,7 @@ If an installed skill was modified, uninstall refuses to remove it unless you ad
 
 | Skill | Purpose |
 | --- | --- |
-| `astack-version-sync` | Reconciles checkout, GitHub `main`, npm and this machine's global Pi versions per independently versioned unit, publishing only eligible packages through the dispatch-only trusted-publisher workflow. |
+| `astack-version-sync` | Reconciles checkout, GitHub `main`, npm and this machine's global Pi versions per independently versioned unit, publishing only eligible packages through the dispatch-only trusted-publisher workflow and updating configured third-party npm entries to their own releases. |
 | `browser-use` | Drives a browser through the Browser Use CLI or MCP server. Defaults to a local task-owned browser, reaches the user's signed-in session only with explicit live authorization, and verifies every action from fresh observations. |
 | `commit` | Creates local milestone commits for coherent, workable, owned changes after verification. `implement` discovers and invokes it automatically; it never pushes, merges, tags, or releases. |
 | `computer-use` | Operates desktop apps through local Cua Driver MCP with grounded input, screenshot forwarding, and verified outcomes. Opt-in: installed only with `--computer-use`. |

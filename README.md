@@ -65,7 +65,7 @@ The tables below list the current source-of-record surface: registered tool name
 
 | Skill | Purpose | Invocation |
 |---|---|---|
-| `astack-version-sync` | Reconcile checkout, GitHub `main`, npm and this machine's global Pi versions per independently versioned unit: bump changed units, verify, commit, push, publish eligible packages, and reconcile the registered extensions. | `/skill:astack-version-sync` |
+| `astack-version-sync` | Reconcile checkout, GitHub `main`, npm and this machine's global Pi versions per independently versioned unit: bump changed units, verify, commit, push, publish eligible packages, update configured third-party npm entries to their own releases, and verify the registered extensions. | `/skill:astack-version-sync` |
 | `browser-use` | Drive a browser through the Browser Use CLI or MCP server: local-first and task-owned by default, the user's signed-in session only with explicit live authorization, verified from fresh observations. | `/skill:browser-use` |
 | `commit` | Create local milestone commits for coherent, workable, owned changes after verification; never push, merge, tag, or release. | Invoked automatically by `implement`, or `/skill:commit` |
 | `computer-use` | Operate desktop apps through the local Cua Driver with accessibility elements and verified outcomes. Opt-in via `setup --computer-use`; never installed or verified by a default run. | `/skill:computer-use` |

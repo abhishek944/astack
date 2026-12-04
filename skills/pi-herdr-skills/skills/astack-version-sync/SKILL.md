@@ -1,12 +1,12 @@
 ---
 name: astack-version-sync
-description: "Synchronize Astack version identity across the checkout, GitHub main, the npm registry and this machine's global Pi installation: bump changed units, verify, commit and push, publish eligible packages through the documented trusted-publisher workflow, and reconcile registered extensions. Use when asked to make Astack, npm or global Pi extension versions match, or to finish a release handoff."
+description: "Synchronize Astack version identity across the checkout, GitHub main, the npm registry and this machine's global Pi installation: bump changed units, verify, commit and push, publish eligible packages through the documented trusted-publisher workflow, update configured third-party npm entries to their own releases, and verify the registered extensions. Use when asked to make Astack, npm or global Pi extension versions match, or to finish a release handoff."
 compatibility: Requires the Astack checkout, pi-tasks tracking, GitHub CLI authentication for workflow dispatch, and npm. Live trusted-publisher work needs the user's own signed-in browser.
 ---
 
 # Astack version sync
 
-One outcome: every applicable version agrees across the four places that can disagree. Astack is a container of independently versioned units, so "match" always means the same package's own version agrees everywhere it appears, never that several units share one number.
+One outcome: every applicable version agrees across the four places that can disagree. Astack is a container of independently versioned units, so "match" always means the same package's own version agrees everywhere it appears, never that several units share one number. The same rule covers a configured third-party `npm:` entry: its installed copy is compared with that package's own npm release, not with anything Astack publishes.
 
 Before replying to the user, follow the global `talk-human` skill. `release-status` and `docs/RELEASING.md` own publication semantics, the trusted-publisher boundary and the post-push local Pi steps; this skill sequences them into one reconciliation and adds the matrix below.
 
@@ -17,7 +17,7 @@ Before replying to the user, follow the global `talk-human` skill. `release-stat
 | Checkout | `packages/<name>/package.json` version, and `git rev-parse HEAD` |
 | GitHub `main` | `remote.version` and `remote.commit` from `npm run release:status -- --format json` |
 | npm | `registry`, `distTags.latest` and `publishedVersions` from the same report |
-| Global Pi | `npm run pi:status -- --format json`: registered source, resolved path, manifest version, loaded artifact |
+| Global Pi | `npm run pi:status -- --format json`, plus `pi list` for configured entries and the path each resolves to |
 
 Pass flags after `--`; without it npm consumes `--strict` and the command silently runs without it. Treat `unavailable` and `check-failed` as unknown state, never as agreement.
 
@@ -31,9 +31,9 @@ Classify each unit before changing it, because a bump or a publish that ignores 
 | Publishable package, npm-registered | `pi:status` shows an `npm:` source | the installed version follows npm, so publication is a prerequisite for local use |
 | Publishable package, unregistered | listed under `unregistered` in `pi:status` | checkout = `main` = npm; report the global side as not registered instead of inventing a registration |
 | Private unit | root `package.json`, `skills/pi-herdr-skills`, `services/*` | no registry counterpart: sync checkout = `main`, and say npm and global are not applicable |
-| Third-party npm entry | `npm:pi-web-access`, `npm:@narumitw/pi-usage` | outside Astack sync: never repin, reinstall or compare it against a checkout package |
+| Third-party npm entry | `npm:pi-web-access`, `npm:@narumitw/pi-usage` | its own version identity: the installed copy tracks that package's own npm release, updated with Pi's update command, never compared with an Astack package, repinned or published from here |
 
-`packages/pi-web-access` is a first-party fork published as `@abhishek944/pi-web-access`, while this machine stays registered to upstream `npm:pi-web-access`. That is two identities, not a mismatch to repair.
+`packages/pi-web-access` is a first-party fork published as `@abhishek944/pi-web-access`, while this machine stays registered to upstream `npm:pi-web-access`. That is two identities, not a mismatch to repair: the fork is compared with the Astack checkout, and the npm entry is compared with upstream npm.
 
 ## 1. Preflight
 
@@ -46,10 +46,11 @@ Classify each unit before changing it, because a bump or a publish that ignores 
 ```bash
 npm run release:status -- --format json
 npm run pi:status -- --format json
+pi list
 git ls-remote origin refs/heads/main
 ```
 
-Scope with `--package <name>`, gate with `--strict`, and keep the JSON: it carries the exact version, commit and blocker names the later steps need.
+Scope with `--package <name>`, gate with `--strict`, and keep the JSON: it carries the exact version, commit and blocker names the later steps need. `pi list` pairs each configured entry with its resolved path; that path is how a third-party npm entry's installed version becomes readable, because `pi:status` reports those rows without a version.
 
 ## 3. Classify each gap
 
@@ -63,6 +64,7 @@ Scope with `--package <name>`, gate with `--strict`, and keep the JSON: it carri
 | `unpublished` | first publish needs a human bootstrap | report it; trusted-publisher setup cannot bootstrap a package |
 | `in-sync` in every column | nothing to do | report agreement |
 | Pi reports `external-source`, `build-stale`, `artifact-missing`, `dirty-package` or `source-missing` | what Pi loads is not the pushed commit | §7 |
+| a configured `npm:` entry's installed version is older than `npm view <name> version` | third-party entry behind its own release | render it from its `pi list` path and update it (§7) |
 
 ## 4. Bump only the units this task changed
 
@@ -94,9 +96,10 @@ One dispatch per package; never fold several packages into one run. Verify on th
 
 - Changed a checkout package: install and build it, run `npm run pi:status -- --strict`, then `/reload` in the running Pi and exercise the changed tool or command. A build nobody loaded is not a handoff.
 - Changed shared skills: run `skills/pi-herdr-skills/scripts/install.sh` (it backs up conflicting copies), update `skills-manifest.json` for every changed or added file, and pass `npm run check:skills` plus `scripts/check-repo.sh --skill <name>`. Never force a locally edited copy.
-- npm-registered extension: `pi update --extensions` is the only path, and switching a host between checkout and npm registration is a user decision rather than a sync step.
+- npm-registered Astack extension: `pi update <source>` (for example `pi update npm:@abhishek944/pi-tasks`) is the supported path, and switching a host between checkout and npm registration is a user decision rather than a sync step.
 - Unregistered package: register nothing. Changing this machine's global Pi configuration is not implied by version sync.
-- Third-party entries: leave them alone.
+- Configured third-party `npm:` entry: the installed copy must match that package's own npm release. Read the installed version from the path `pi list` prints for it, compare it with `npm view <name> version`, and when it is older run `pi update <source>` (for example `pi update npm:pi-web-access`). Re-read the same manifest to confirm, and keep `settings.json`, other entries and unrelated dependencies untouched. Never publish it, repin it, or compare its version with an Astack package, and never "align" it to an Astack fork. A pinned specification such as `npm:<name>@<version>` stays pinned by design; moving the pin is a user decision.
+- Update one entry at a time. `pi update --extensions` reconciles every configured package, so use it only when the request covers all of them.
 
 ## 8. Continue until synchronized or blocked
 
@@ -115,4 +118,4 @@ Re-inventory after each change set and continue while a safe, authorized step re
 
 ## 10. Report
 
-One row per unit: unit, class, checkout, `main`, npm, global Pi, gap, and the action taken or the blocker. Keep package names, versions, the commit, dispatch URLs, registry reads, reload and observed behavior as explicit evidence, and state which units are synchronized and which are not. A green workflow, a local build or an unchanged report is never evidence of full synchronization on its own.
+One row per unit: unit, class, checkout, `main`, npm, global Pi, gap, and the action taken or the blocker. Third-party `npm:` entries get their own row comparing the installed version with their own npm latest, never with an Astack version. Keep package names, versions, the commit, dispatch URLs, registry reads, reload and observed behavior as explicit evidence, and state which units are synchronized and which are not. A green workflow, a local build or an unchanged report is never evidence of full synchronization on its own.
