@@ -927,7 +927,7 @@ report_computer_use_skill() {
     return 0
   fi
   if [ -s "$HOME/.agents/skills/computer-use/SKILL.md" ]; then
-    record_cap computer-use-skill ready "managed computer-use skill present; installed with the selected shared skills" ""
+    record_cap computer-use-skill ready "managed computer-use skill present; installed with the shared skills" ""
   else
     record_cap computer-use-skill manual "computer use is selected but the managed skill is not installed; rerun setup so the shared-skill phase installs it" ""
   fi

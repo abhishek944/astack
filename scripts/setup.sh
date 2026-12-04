@@ -208,9 +208,8 @@ else
   ensure_chrome || true
 fi
 
-# The shared-skill sync installs exactly the selected managed browser skill, so
-# the browser phase runs after it: it can reconcile the previous browser skill
-# only once the selected one is present.
+# The shared-skill sync installs the managed browser-use skill, so the browser
+# report runs after it and can describe the installed skill accurately.
 if skip_group skills; then
   record_cap shared-skills manual "skipped by --skip skills"
 else
