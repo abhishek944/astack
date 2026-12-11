@@ -1,0 +1,21 @@
+{
+  "name": "pi-video-gen-continuous-demo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare-audio": "node prepare-audio.mjs",
+    "verify-product": "node verify-product.mjs",
+    "studio": "remotion studio src/index.tsx"
+  },
+  "dependencies": {
+    "@remotion/bundler": "4.0.527",
+    "@remotion/renderer": "4.0.527",
+    "react": "19.1.1",
+    "react-dom": "19.1.1",
+    "remotion": "4.0.527"
+  },
+  "devDependencies": {
+    "@types/react": "19.1.1",
+    "@remotion/cli": "4.0.527"
+  }
+}

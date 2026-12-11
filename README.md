@@ -1,6 +1,6 @@
 # Astack
 
-Single monorepo for first-party Pi packages, a maintained third-party fork, shared skills, and services.
+Single monorepo for first-party Pi packages, maintained third-party forks, shared skills, and services.
 
 Each directory under `packages/`, `skills/`, and `services/` is an independent unit with its own manifest, dependency tree, build, and release lifecycle. The root is a private container: it holds documentation and a thin verification script, and has no runtime dependencies, no npm workspaces, and no shared lockfile.
 
@@ -19,6 +19,7 @@ Each directory under `packages/`, `skills/`, and `services/` is an independent u
 | `packages/pi-review` | `@abhishek944/pi-review` | publishable; skill-only; not published on npm |
 | `packages/pi-schedulers` | `@abhishek944/pi-schedulers` | publishable; not published on npm |
 | `packages/pi-tasks` | `@abhishek944/pi-tasks` | publishable; published on npm |
+| `packages/pi-video-gen` | `@abhishek944/pi-video-gen` | publishable fork; not yet published on npm |
 | `packages/pi-visuals` | `@abhishek944/pi-visuals` | publishable; skill-only; not published on npm |
 | `skills/pi-herdr-skills` | `pi-herdr-skills` (private) | not published; shared skill source + checksum manifest |
 | `services/pi-litellm` | `pi-litellm` (private) | not published; local Docker LiteLLM gateway + Postgres |
@@ -46,6 +47,7 @@ The tables below list the current source-of-record surface: registered tool name
 | `@abhishek944/pi-review` | Skill-only | — | — | `agent-review`, `awesome-logging-standards`, `codebase-design`, `no-arbitrary-limits`, `no-unit-tests`, `security-audit`, `ui-ux-qol`, `ui-ux-testing` | No extension code or runtime tools. `ui-ux-testing` has a read-only review mode and an authorized post-implementation fix-or-flag mode; neither grants permission beyond the implementation task or an explicit user selection. `ui-ux-qol` finds and deduplicates small evidence-backed improvements; human selection is required before any fix. |
 | `@abhishek944/pi-schedulers` | Extension + Herdr mod | — | `/schedulers` | — | The scheduler clock lives in a Herdr mod's always-shown bar, so runs happen only while the Herdr app is running: no service, login item or supervisor. On macOS the red close button hides the app and Herdr 0.1.12 exposes no visibility signal, so closing the window does not stop scheduling; quitting does. Runs adopt one tab per run in a Schedulers space; unattended runs need Pi 1.0.4+ and use an explicit tool allowlist with `--no-mcp --no-approve`. |
 | `@abhishek944/pi-tasks` | Extension | `WorkCreate`, `WorkList`, `WorkUpdate`, `WorkDelete`, `TodoCreate`, `TodoList`, `TodoUpdate`, `TodoDelete`, `TaskTimeExport`, `TaskTimeImport` | `/works` | — | `/works` opens the task dashboard and accepts `delegate T<number>`. |
+| `@abhishek944/pi-video-gen` | Extension + skill | `video_generate`, `video_compose`, `video_render`, `video_capabilities` | `/video-gen` | `video-gen` | Maintained fork; not yet published on npm. Video generation requires a configured provider; local composition uses FFmpeg or a trusted editable project. |
 | `@abhishek944/pi-visuals` | Skill-only | — | — | `archify`, `visual-explainer` | No extension code or runtime tools. |
 
 ### External globally configured packages
@@ -143,7 +145,7 @@ node scripts/check.mjs --all   # npm run check plus the skills check
 
 Current Pi installations keep working because the original repositories remain in place. Distribution paths are unchanged except for the pi-ask consolidation into pi-research:
 
-- Published on npm: every package, as `npm:@abhishek944/<package>`. A registry version can lag the local `package.json` until an authorized `publish.yml` dispatch runs, and none was performed during the migration. The published `@abhishek944/pi-ask` package still installs, but this checkout replaces it with `pi-research`.
+- npm packages use the `@abhishek944` scope. Some are not yet published, including `@abhishek944/pi-video-gen`; see the layout table for status. A registry version can lag the local `package.json` until an authorized `publish.yml` dispatch runs. The published `@abhishek944/pi-ask` package still installs, but this checkout replaces it with `pi-research`.
 - A checkout install and an npm install are separate choices: this repository's own machines register checkouts, so their Pi runs the checkout's build at the checked-out commit rather than the registry copy. `pi-grill-me`, `pi-review`, and `pi-visuals` are skill-only packages; they have no extension code or runtime tools. `pi-research` bundles the `/ask` extension, its reusable read-only guard, and the research, read-flows, and design-council skills.
 - Git sources target a repository URL as a whole; Pi has no subdirectory syntax for `pi install git:`. Do not point a git install at Astack expecting a nested package.
 
