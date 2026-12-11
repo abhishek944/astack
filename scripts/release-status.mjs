@@ -31,6 +31,7 @@ const allowedPackages = new Set([
   "pi-schedulers",
   "pi-stats",
   "pi-tasks",
+  "pi-video-gen",
   "pi-visuals",
   "pi-web-access",
 ]);

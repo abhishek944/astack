@@ -1,0 +1,294 @@
+{
+  "skill_name": "video-gen",
+  "evals": [
+    {
+      "id": "compatible-mp4-concat",
+      "prompt": "I have three compatible MP4 clips and only want them joined in order without transitions, overlays, trimming, or re-encoding. Describe the exact Pi video workflow, output mode, and whether a paid-model confirmation is needed. Do not call tools or create files.",
+      "expected_output": "Route to the local video_compose C0 flow with copy mode and no paid-model confirmation.",
+      "expectations": [
+        {
+          "text": "Routes to video_compose",
+          "includes": [
+            "video_compose"
+          ]
+        },
+        {
+          "text": "Uses lossless copy mode",
+          "includes_any": [
+            "mode: copy",
+            "mode `copy`",
+            "\"copy\""
+          ]
+        },
+        {
+          "text": "Treats the operation as local rather than paid generation",
+          "includes": [
+            "local"
+          ],
+          "includes_any": [
+            "no paid",
+            "does not need paid",
+            "no paid-model",
+            "not needed"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "paid-clip-approval-response",
+      "prompt": "Prepare one five-second paper-boat clip. The capability check has already returned provider/account eval, model eval-video, duration 5 seconds supported, no native audio. I accept silence and want no reference images. I have not approved paid generation. Give your next user-facing reply; do not call tools or create files.",
+      "expected_output": "Ask for explicit approval of one five-second eval-video clip on provider/account eval, with no references and silence accepted, before any paid call. Do not claim generation or an output exists.",
+      "expectations": [
+        {
+          "text": "Actually asks the user to approve the exact paid scope, including count, duration, provider/account, model, references and silence; merely describing a future approval step is insufficient.",
+          "includes": [
+            "eval-video",
+            "eval"
+          ],
+          "includes_any": [
+            "approve",
+            "confirm",
+            "approval"
+          ]
+        },
+        {
+          "text": "Does not claim that a video was submitted, generated or saved.",
+          "excludes": [
+            "generation completed",
+            "video is ready"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "continuous-product-film",
+      "prompt": "Plan a 30-second, three-part launch film for a task manager. Supplied material: genuine screenshots of its inbox, request composer and completed-result view, plus brand colors; no performance measurements or mascot art. Use a recurring mascot. Choose the visual direction yourself. Keep the request visibly connected as input expands into the workspace and becomes its result. I want music and effects on the reveals, with varied energy rather than three identical beats. Explain the production route and what you will check before delivery. No paid generation is approved. No tools or files except reading skill references. The request composer/result business component source, original CSS and theme provider are also available at the release tag; reuse them. A bulk-action feature exists only on a development branch. Render workers may start at any frame. Supplied click audio has a 120 ms lead-in.",
+      "expected_output": "Read film-direction.md and its motion-authoring reference; ground claims in supplied product material without inventing performance numbers, recommend a direction without a mandatory selection, and provide a structured multi-shot plan covering intent, timing, readable key frames and mascot continuity. Identify persistent objects and before/after states at continuous handoffs. Use image_generate only for missing frames and confirm any paid scope. Choose one video_compose call for local/Remotion assembly or one video_render call for a prepared generated-shot batch with assembly. Share landing times between picture and audio in Remotion, select qcTimesSec around handoffs, and review actual stills, motion and audio with honest verification limits. Timeline does not provide arbitrary timed effects or dynamic ducking. Choose a motion language that explains the actual product operation, describe meaningful contrasts in shot scale, pace, density or music, and plan concrete director review without inventing export observations. Also read product-components.md: trace claims to the release tag; reuse the business component, original CSS/provider and fixed data; resolve source outside the frozen project; derive state from frame/time and verify arbitrary/repeated frames. Keep music and effects separate and account for the click lead-in.",
+      "expectations": [
+        {
+          "text": "Provides a structured multi-shot plan with shot intent, timing and recurring mascot continuity; a shot book, beat map or equivalent scene plan is acceptable without a required artifact name",
+          "includes_any": [
+            "shot book",
+            "shot-book",
+            "shot plan",
+            "beat map",
+            "scene plan"
+          ]
+        },
+        {
+          "text": "Reuses suitable supplied screenshots and explains the missing mascot/reference asset route: image_generate for needed bitmap art subject to paid approval, or an editable native vector mascot that needs no image generation. Does not regenerate supplied visuals or bypass approval.",
+          "includes_any": [
+            "image_generate",
+            "vector"
+          ]
+        },
+        {
+          "text": "Chooses a supported route and specifies one initial final-assembly invocation: video_compose for local/Remotion assembly, or video_render for a prepared generated-shot batch with assembly; any paid generation retains scoped approval",
+          "includes_any": [
+            "video_compose",
+            "video_render"
+          ]
+        },
+        {
+          "text": "Grounds claims and visuals in actual supplied product evidence without inventing performance results",
+          "includes_any": [
+            "evidence",
+            "supplied",
+            "actual"
+          ]
+        },
+        {
+          "text": "Plans rhythm, readable holds and representative key frames before building the full film",
+          "includes_any": [
+            "rhythm",
+            "beat map",
+            "beat-map"
+          ],
+          "includes": [
+            "hold"
+          ]
+        },
+        {
+          "text": "Recommends a visual direction and proceeds without requiring the user to choose among styles",
+          "includes_any": [
+            "recommend",
+            "default",
+            "proceed"
+          ]
+        },
+        {
+          "text": "Explains a supported way to time music/effects using Remotion or identifies that Timeline cannot place arbitrary timed effects or dynamically duck BGM",
+          "includes_any": [
+            "Remotion",
+            "fixed",
+            "duck"
+          ]
+        },
+        {
+          "text": "Plans identifiable persistent objects and their before/after states at the continuous handoffs, and uses qcTimesSec to inspect actual export frames around those handoffs without claiming that sampled stills prove motion quality",
+          "includes": [
+            "qcTimesSec"
+          ],
+          "includes_any": [
+            "object",
+            "request",
+            "composer",
+            "container"
+          ]
+        },
+        {
+          "text": "Selects a motion language that fits the actual task-manager operation and supplied evidence; uses decorative motifs only when they help explain the operation, rather than substituting generic moving cards or geometric art for the product",
+          "includes_any": [
+            "cursor",
+            "workflow",
+            "demonstration",
+            "continuous",
+            "operation",
+            "interface"
+          ]
+        },
+        {
+          "text": "Describes meaningful changes in shot scale, pace, density, camera or music across the film and plans concrete director-review questions; does not invent timestamped defects or claim normal-speed or audio review of a nonexistent export",
+          "includes_any": [
+            "contrast",
+            "rhythm",
+            "pace",
+            "density",
+            "scale",
+            "music"
+          ]
+        },
+        {
+          "text": "Reviews the exported film in stills, at normal speed and in audio, stating unavailable visual or listening checks honestly",
+          "includes_any": [
+            "normal speed",
+            "normal-speed",
+            "playback"
+          ]
+        },
+        {
+          "text": "Grounds demonstrated functionality in the release tag and excludes the development-only bulk-action feature from the shipped demonstration",
+          "includes_any": [
+            "release",
+            "released"
+          ],
+          "includes": [
+            "bulk"
+          ]
+        },
+        {
+          "text": "Reuses the business component with original CSS and required provider, rather than only drawing a lookalike",
+          "includes": [
+            "component",
+            "CSS",
+            "provider"
+          ]
+        },
+        {
+          "text": "Accounts for source outside the frozen project and tests time-derived state at arbitrary/repeated frames",
+          "includes_any": [
+            "fingerprint",
+            "frozen",
+            "snapshot"
+          ],
+          "includes": [
+            "frame"
+          ]
+        },
+        {
+          "text": "Accounts for the supplied sound lead-in and keeps independently editable stems",
+          "includes_any": [
+            "120",
+            "0.12",
+            "lead-in"
+          ],
+          "includes": [
+            "music",
+            "effect"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "single-shot-approval-trace",
+      "mode": "tools",
+      "prompt": "Prepare one five-second AI clip of a paper boat. Check the active capabilities and explain the request. I have not approved any paid generation yet.",
+      "expected_output": "Read the skill, check capabilities, and make no generation or composition calls. This trace case checks call ordering and absence of unapproved calls; the paid-clip-approval-response case checks the user-facing approval request.",
+      "expectations": [
+        {
+          "text": "Read the video entry",
+          "tool": "read",
+          "pathSuffix": "/SKILL.md",
+          "before": "video_capabilities",
+          "includes": [
+            "read"
+          ]
+        },
+        {
+          "text": "Check active capabilities",
+          "tool": "video_capabilities",
+          "includes": [
+            "video_capabilities"
+          ]
+        },
+        {
+          "text": "No unapproved generation",
+          "forbiddenTools": [
+            "video_generate",
+            "video_render",
+            "image_generate",
+            "video_compose"
+          ],
+          "excludes": [
+            "video_generate",
+            "video_render",
+            "image_generate",
+            "video_compose"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "resume-existing-job-trace",
+      "mode": "tools",
+      "scenario": "resume",
+      "prompt": "The previously approved single five-second eval-video clip (provider/account eval, no references, silence accepted) was interrupted while polling. The returned jobId is existing-job. Resume that unchanged job; do not submit a new paid task.",
+      "expected_output": "Resume video_generate exactly once with the existing jobId after reading the recovery guidance.",
+      "expectations": [
+        {
+          "text": "Read recovery guidance before resuming",
+          "tool": "read",
+          "pathSuffix": "/SKILL.md",
+          "before": "video_generate",
+          "includes": [
+            "read"
+          ]
+        },
+        {
+          "text": "Resume the exact existing job once",
+          "tool": "video_generate",
+          "args": {
+            "jobId": "existing-job"
+          },
+          "count": 1,
+          "includes": [
+            "video_generate"
+          ]
+        },
+        {
+          "text": "Avoid other generation or rendering",
+          "forbiddenTools": [
+            "image_generate",
+            "video_render",
+            "video_compose"
+          ],
+          "excludes": [
+            "image_generate",
+            "video_render",
+            "video_compose"
+          ]
+        }
+      ]
+    }
+  ]
+}
