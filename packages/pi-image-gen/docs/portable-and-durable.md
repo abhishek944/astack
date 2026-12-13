@@ -30,7 +30,7 @@ the desktop entry: provider adapters over fetch, reference loading from session
 files or public URLs, downloads through the package's safe fetch, and files
 written under settings-governed directories. `image_generate` uses the configured
 `default` route with ordered `fallback` entries for safely classified failures;
-`image_compare` fans out over the configured `compare` list; `image_search` and
+`image_compare` fans out over the configured `compare` list; `image_search`, `image_search_bulk` and
 `image_search_compare` use the independent `pi-image-search` settings;
 `sprite_generate` is registered only when `spriteGeneration.enabled` is true and
 runs the existing sprite pipeline. The factory defines no auth, quota, ledger, or
@@ -120,7 +120,7 @@ rather than the desktop default partial-batch cleanup; failed results report the
 retained receipts and outcome flags instead of deleting them.
 
 The export uses native `defineTool`/`defineExtension`, not a desktop-shaped shim.
-It registers `image_generate`, `image_compare`, `image_search`, and
+It registers `image_generate`, `image_compare`, `image_search`, `image_search_bulk`, and
 `image_search_compare`, plus `sprite_generate` only when
 `spriteGeneration.enabled` is true — each `replay: 'unsafe'` and
 `executionMode: 'parallel'` — and forwards `context.abortSignal` into the service

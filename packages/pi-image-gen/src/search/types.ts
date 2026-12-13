@@ -11,6 +11,10 @@ export type ImageSearchProviderConfig = {
   apiKey?: string;
   /** parallel only: documented Images API mode. Defaults to fast. */
   mode?: ImageSearchParallelMode;
+  /** Parallel candidate ceiling and default when limit is omitted (1–20). */
+  maxResults?: number;
+  /** Parallel geo-targeting: ISO 3166-1 alpha-2 country code. */
+  location?: string;
   /** openai-responses only: Responses model used with web_search image results. */
   model?: string;
 };
@@ -27,12 +31,24 @@ export type ImageSearchSettings = {
 
 export type ImageSearchParams = {
   query: string;
+  /** Up to two alternate phrasings for the same Parallel Images search. */
+  additionalQueries?: string[];
+  /** Optional ranking context sent only to Parallel Images. */
+  objective?: string;
   limit?: number;
   /** Optional exact-sized PNG copy of validated downloads. */
   resize?: ImageResize;
   /** Download directory, relative to options.cwd; default var/pi-image-gen/search. */
   outputDir?: string;
 };
+export const MAX_BULK_SEARCH_ITEMS = 10;
+export type ImageSearchBulkParams = Pick<ImageSearchParams, 'limit' | 'resize' | 'outputDir'> & {
+  items: Array<Pick<ImageSearchParams, 'query' | 'additionalQueries' | 'objective'> & { id: string }>;
+};
+export type ImageSearchBulkEntry =
+  | { id: string; status: 'success'; result: ImageSearchResult }
+  | { id: string; status: 'failed' | 'cancelled'; error: string };
+export type ImageSearchBulkResult = { entries: ImageSearchBulkEntry[] };
 export type ImageSearchRejection = { imageUrl: string; reason: string };
 /** Provider hints before download validation; not a usable local image yet. */
 export type ImageSearchCandidate = {
