@@ -89,6 +89,7 @@ import {
 	normalizeProviderInput,
 	normalizeQueryList,
 	normalizeRecencyFilter,
+	webSearchQueries,
 	parseConfigRoot,
 	registeredFetchToolNames,
 	resolveFetchModeConfig,
@@ -1410,14 +1411,17 @@ export default function (pi: ExtensionAPI) {
 	if (webSearchEnabled) pi.registerTool({
 		name: toolNames.webSearch,
 		label: "Web Search",
-		prepareArguments: (args) => parseStringifiedArrays(args, ["queries", "domainFilter"]) as never,
+		prepareArguments: (args) => parseStringifiedArrays(args, ["queries", "additionalQueries", "domainFilter"]) as never,
 		description:
-			`Search the web for sources or answers.${getSearchContentEnabled ? ` Full results are stored for ${toolNames.getSearchContent} by responseId.` : ""} Prefer 2-4 varied queries.${retrievalOnlySuffix}`,
+			`Search the web for sources or answers.${getSearchContentEnabled ? ` Full results are stored for ${toolNames.getSearchContent} by responseId.` : ""} With Parallel, prefer query plus additionalQueries for one ranked result list.${retrievalOnlySuffix}`,
 		promptSnippet:
-			"Web research. Prefer {queries:[...]} with 2-4 varied angles; omit provider unless overriding the default.",
+			"Web research. For Parallel use query with related additionalQueries; use queries only for independent searches. Omit provider unless overriding the default.",
 		parameters: Type.Object({
 			query: Type.Optional(Type.String()),
-			queries: Type.Optional(Type.Array(Type.String(), { description: "Run concurrently (up to three at a time); vary the angle" })),
+			queries: Type.Optional(Type.Array(Type.String(), { description: "Separate concurrent searches, one request per query" })),
+			additionalQueries: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 200 }), {
+				minItems: 1, maxItems: 4, description: "Parallel REST only: alternate phrases for one query in a single request. Do not combine with queries.",
+			})),
 			objective: Type.Optional(Type.String({ description: "Goal; Exa API, Parallel" })),
 			numResults: Type.Optional(Type.Integer({ minimum: 1, maximum: 20, description: "Default 5" })),
 			includeContent: Type.Optional(Type.Boolean({ description: "Also fetch full page content" })),
@@ -1443,10 +1447,7 @@ export default function (pi: ExtensionAPI) {
 			// Nested calls neither open the curator unless asked nor fetch content in the background.
 			const nested = nestedSearchCallIds.delete(callId);
 			return markToolError(await runWithProxy(typeof params.proxy === "string" ? params.proxy : undefined, async () => {
-				const rawQueryList: unknown[] = Array.isArray(params.queries)
-					? params.queries
-					: (params.query !== undefined ? expandQueryString(params.query) : []);
-				const queryList = normalizeQueryList(rawQueryList);
+				const queryList = webSearchQueries(params);
 				// A saved default only adds a summary on top of the search, so the policy drops it; an explicit request is refused.
 				const configWorkflow = retrievalOnly.enabled ? undefined : loadConfigForExtensionInit().workflow;
 				// Checked before resolving, which turns summary-review into none when there is no UI.
@@ -1597,6 +1598,7 @@ export default function (pi: ExtensionAPI) {
 							recencyFilter,
 							domainFilter: params.domainFilter,
 							objective: params.objective,
+							additionalQueries: params.additionalQueries,
 							includeContent: params.includeContent,
 							category: params.category,
 							signal: searchSignal,

@@ -52,6 +52,7 @@ interface V1ExtractResult {
 interface ParallelSearchOptions extends SearchOptions {
 	includeContent?: boolean;
 	objective?: string;
+	additionalQueries?: string[];
 }
 
 let cachedConfig: WebSearchConfig | null = null;
@@ -205,14 +206,28 @@ function getSearchMode() {
 
 function buildSearchRequestBody(query: string, options: ParallelSearchOptions = {}): Record<string, unknown> {
 	const numResults = Math.max(1, Math.min(Math.floor(options.numResults ?? 5), 20));
+	const extra = options.additionalQueries;
+	if (extra !== undefined && (!Array.isArray(extra) || extra.length < 1 || extra.length > 4)) {
+		throw new Error("Parallel accepts one to four additional queries for one search.");
+	}
+	const queries = [query.trim()];
+	if (extra) {
+		for (const phrase of extra) {
+			if (typeof phrase !== "string") throw new Error("Parallel queries must be strings.");
+			queries.push(phrase.trim());
+		}
+	}
+	if (queries.some(phrase => !phrase || phrase.length > 200)) {
+		throw new Error("Each Parallel search query must contain 1–200 characters.");
+	}
 	const sourcePolicy = {
 		...mapDomainFilter(options.domainFilter),
 		...(options.recencyFilter ? { after_date: recencyToAfterDate(options.recencyFilter) } : {}),
 	};
 	return {
 		mode: getSearchMode(),
-		objective: options.objective?.trim() || query,
-		search_queries: [query],
+		objective: options.objective?.trim() || undefined,
+		search_queries: queries,
 		advanced_settings: {
 			max_results: numResults,
 			...(Object.keys(sourcePolicy).length > 0 ? { source_policy: sourcePolicy } : {}),

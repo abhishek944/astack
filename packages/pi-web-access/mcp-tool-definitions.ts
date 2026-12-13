@@ -58,10 +58,13 @@ export interface McpToolDefinition {
 export const MCP_TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
 	{
 		name: "web_search",
-		description: "Search the web for sources or answers. Full results are stored for retrieval with get_search_content by responseId. Prefer 2-4 varied queries.",
+		description: "Search the web for sources or answers. Full results are stored for retrieval with get_search_content by responseId. With Parallel, prefer query plus additionalQueries for one ranked result list.",
 		inputSchema: Type.Object({
 			query: Type.Optional(Type.String()),
-			queries: Type.Optional(Type.Array(Type.String(), { description: "Run concurrently; vary the angle" })),
+			queries: Type.Optional(Type.Array(Type.String(), { description: "Separate concurrent searches, one request per query" })),
+			additionalQueries: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 200 }), {
+				minItems: 1, maxItems: 4, description: "Parallel REST only: alternate phrases for one query in a single request. Do not combine with queries.",
+			})),
 			objective: Type.Optional(Type.String({ maxLength: 4096, description: "Goal; Exa API, Parallel" })),
 			numResults: Type.Optional(numResultsSchema),
 			includeContent: Type.Optional(Type.Boolean({ description: "Also fetch full page content" })),

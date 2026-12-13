@@ -44,6 +44,7 @@ export interface WebSearchCallParams {
 	model?: string;
 	objective?: string;
 	query?: string;
+	additionalQueries?: string[];
 	queries?: string[];
 	numResults?: number;
 	includeContent?: boolean;
