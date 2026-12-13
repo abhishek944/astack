@@ -73,6 +73,10 @@ export function registerImageSearchTools(pi: ExtensionAPI): void {
     name: 'image_search_bulk',
     label: 'ImageSearchBulk',
     description: bulkSearchDescription,
+    promptSnippet: 'Search multiple image queries with a separate result limit per query.',
+    promptGuidelines: [
+      'When asked for separate lists for one product, use one image_search_bulk call with one item per variation. Do not treat results from different queries as unique or use search rank as classifier confidence.',
+    ],
     parameters: Type.Object({ ...bulkSearchProperties, outputDir: parameters.properties.outputDir }, { additionalProperties: false }),
     ...{ outputSchema: bulkSchema },
     async execute(_id, params, signal, _onUpdate, ctx) {

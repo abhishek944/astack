@@ -354,17 +354,22 @@ Always verify reuse rights at the original source. Openverse license metadata is
 
 ### Bulk image search
 
-Use `image_search_bulk` for **different products**. This is one tool call, not one provider request. Each item runs a separate search through the configured default and fallback routes, with its own deadline and potential charges. To use Parallel advanced mode, set `pi-image-search.default.provider` to `parallel` and `pi-image-search.providers.parallel.mode` to `advanced`.
+Use `image_search_bulk` for **independent result lists**, whether for one product or different products. Each item runs a separate search through the configured default and fallback routes, with its own deadline and potential charges. For low-cost Parallel image searches, set `pi-image-search.default.provider` to `parallel` and `pi-image-search.providers.parallel.mode` to `fast`. `turbo` is available for web search only.
+
+For one product, keep the exact model and variant fixed. Give each variation its own ID and query:
 
 ```js
 image_search_bulk({
   items: [
-    { id: "chair", query: "Eames lounge chair", additionalQueries: ["Eames chair walnut"], objective: "Chair alone on white" },
-    { id: "lamp", query: "Arco floor lamp", objective: "Full lamp with marble base" }
+    { id: "exact", query: "Sony WH-1000XM5 black headphones" },
+    { id: "front", query: "Sony WH-1000XM5 black front view" },
+    { id: "studio", query: "Sony WH-1000XM5 black white background" }
   ],
   limit: 5
 })
 ```
+
+This asks for up to 15 candidates. Set `limit: 10` for up to 30. For a single combined list instead, use `image_search` with `additionalQueries`. Independent lists can overlap: deduplicate downloaded files by content before classification and keep the source IDs for attribution. The search tool does not call a classifier.
 
 Supply 1–10 items with distinct `id` values (1–128 characters). The IDs identify local results and are not part of the search query. The tool validates the batch before searching, runs up to three items at once, and returns `entries` in input order. Each entry has `id`, `status` and either a normal search `result` or a failure/cancellation `error`. A failed item does not discard successful items. `limit` applies **per item**; `resize` and `outputDir` apply to the batch where supported.
 

@@ -15,15 +15,18 @@ export const searchProperties = {
 };
 
 export const bulkSearchDescription =
-  'Search for existing images for multiple distinct subjects only when explicitly requested. Each item starts a separate, potentially paid search using pi-image-search.default and its configured fallback routes. Returns one ordered entry per id with validated local files or an error. Use image_search with additionalQueries for alternate phrases about one subject.';
+  'Run independent image searches when separate result lists are requested. For three variations of one product, supply three items with unique ids. Keep the exact brand, model and variant fixed; vary the wording or view using only known facts. Each item is a separate potentially paid search via the configured default and fallbacks. Returns ordered results by id, not match probabilities. For one combined Parallel ranking use image_search with additionalQueries instead.';
 
 export const bulkSearchProperties = {
   items: Type.Array(Type.Object({
-    id: Type.String({ minLength: 1, maxLength: 128, description: 'Unique local identifier, e.g. a SKU. Not sent to search providers.' }),
+    id: Type.String({ minLength: 1, maxLength: 128, description: 'Unique local search identifier, e.g. exact, front or packaging. Not sent to providers.' }),
     query: searchProperties.query,
     additionalQueries: searchProperties.additionalQueries,
     objective: searchProperties.objective,
   }, { additionalProperties: false }), { minItems: 1, maxItems: MAX_BULK_SEARCH_ITEMS }),
-  limit: searchProperties.limit,
+  limit: Type.Optional(Type.Integer({
+    minimum: 1, maximum: 20,
+    description: 'Maximum candidates per item, not per batch. For three product queries use 5 for up to 15 candidates or 10 for up to 30. Provider caps, failed downloads and duplicates can reduce the unique count.',
+  })),
   resize: searchProperties.resize,
 };
