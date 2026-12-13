@@ -557,6 +557,7 @@ Config defaults to `~/.pi/agent/web-search.json` when neither `PI_CODING_AGENT_D
   "exaBaseUrl": "https://gateway.example.com/exa",
   "parallelApiKey": "...",
   "parallelBaseUrl": "https://gateway.example.com/parallel",
+  "parallelMode": "fast",
   "tinyfishApiKey": "sk-tinyfish-...",
   "tavilyApiKey": "tvly-...",
   "tavilyBaseUrl": "https://gateway.example.com/tavily",
@@ -817,6 +818,10 @@ The Baizhi input contract is based on the [published September 16 discovery snap
 **Z.ai.** Set `ZAI_API_KEY` (or `zaiApiKey: "$ZAI_API_KEY"` in `web-search.json`) to a GLM Coding Plan key and explicitly select `provider: "zai"` to call the plan's [Web Search MCP server](https://docs.z.ai/devpack/mcp/search-mcp-server) (`webSearchPrime`). Searches count against your Coding Plan quota rather than per-call API billing. Keys are issued per site: the default `zaiEndpoint: "global"` uses `api.z.ai`, and `zaiEndpoint: "china"` uses `open.bigmodel.cn` for keys from bigmodel.cn. No other endpoint can be configured, redirects are rejected, and the key is sent only in the Bearer header. Z.ai is excluded from automatic selection and `all`; you may configure it as the default or in `searchRouting`. Recency maps to `search_recency_filter`; `domainFilter` accepts one included domain, because the tool takes a single `search_domain_filter` and has no exclusions. The tool has no result count, so results are trimmed to `numResults`. Z.ai does not publish the tool's input or output schema; the mapping follows established MCP clients, and tests use a synthetic MCP backend.
 
 **You.com.** Set `youApiKey` or `YDC_API_KEY` and select `provider: "you"` to query the [You.com Web Search API](https://you.com/docs/guides/search). You.com is explicit-only: it is never chosen by `auto` or `provider: "all"`, but it can be configured as the named provider or added to `searchRouting`. The key is sent in the `X-API-Key` request header. Domain filters map to `include_domains` and `exclude_domains`, and recency maps to `freshness`. Each request consumes You.com API credits.
+
+**Parallel REST.** Set `parallelApiKey` or `PARALLEL_API_KEY` and select `provider: "parallel"`. In `web-search.json`, set `parallelMode` to one of [Parallel's search modes](https://docs.parallel.ai/search/modes): `turbo` for the lowest latency, `fast` for interactive searches, `basic` for longer excerpts, or `advanced` for deeper research. Omit `parallelMode` to use Parallel's default (`advanced`). This setting only affects REST search, not extraction or `parallel-mcp`.
+
+Set the result limit separately on each call. For example, `web_search({ provider: "parallel", query: "Pacific Northwest tide tables", numResults: 8 })` requests up to 8 results. `numResults` accepts 1–20 results per query and defaults to 5.
 
 **Parallel MCP.** Select `provider: "parallel-mcp"` to use Parallel Search MCP without an API key, or add it to `searchRouting`. It is explicit-only and is never chosen by `auto` or `provider: "all"`; the existing `parallel` provider remains the key-required REST API. A configured `parallelApiKey` or `PARALLEL_API_KEY` is sent as an optional Bearer token for higher MCP limits. To use MCP `web_fetch`, add `parallel-mcp` to `fetchRouting.providers` and set `fetchRouting.allowRemoteHostedProviders` to `true`; it is not part of the default fetch route.
 

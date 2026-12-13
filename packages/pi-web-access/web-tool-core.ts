@@ -57,6 +57,7 @@ export interface WebSearchConfig {
 	brightdataApiKey?: unknown;
 	kagiApiKey?: unknown;
 	ollamaApiKey?: unknown;
+	parallelMode?: unknown;
 	youApiKey?: unknown;
 	baizhiApiKey?: unknown;
 	zaiApiKey?: unknown;

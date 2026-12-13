@@ -11,6 +11,7 @@ const CONFIG_PATH = getWebSearchConfigPath();
 const MIN_PARALLEL_API_KEY_LENGTH = 8;
 const MIN_USEFUL_CONTENT = 500;
 const SEARCH_TIMEOUT_MS = 60_000;
+const SEARCH_MODES = ["turbo", "fast", "basic", "advanced"] as const;
 
 const PLACEHOLDER_API_KEY_DENYLIST = new Set([
 	"replace_with_your_parallel_api_key",
@@ -30,6 +31,7 @@ const PLACEHOLDER_API_KEY_DENYLIST = new Set([
 interface WebSearchConfig {
 	parallelApiKey?: unknown;
 	parallelBaseUrl?: unknown;
+	parallelMode?: unknown;
 }
 
 interface V1WebSearchResult {
@@ -191,6 +193,16 @@ function mapDomainFilter(domainFilter: string[] | undefined): { include_domains?
 	};
 }
 
+function getSearchMode() {
+	const value = loadConfig().parallelMode;
+	if (value === undefined) return undefined;
+	const mode = SEARCH_MODES.find(candidate => candidate === value);
+	if (!mode) {
+		throw new Error(`parallelMode in ${CONFIG_PATH} must be one of: ${SEARCH_MODES.join(", ")}`);
+	}
+	return mode;
+}
+
 function buildSearchRequestBody(query: string, options: ParallelSearchOptions = {}): Record<string, unknown> {
 	const numResults = Math.max(1, Math.min(Math.floor(options.numResults ?? 5), 20));
 	const sourcePolicy = {
@@ -198,6 +210,7 @@ function buildSearchRequestBody(query: string, options: ParallelSearchOptions = 
 		...(options.recencyFilter ? { after_date: recencyToAfterDate(options.recencyFilter) } : {}),
 	};
 	return {
+		mode: getSearchMode(),
 		objective: options.objective?.trim() || query,
 		search_queries: [query],
 		advanced_settings: {
