@@ -7,12 +7,14 @@ import { Type, type TObject } from 'typebox';
 import { Value } from 'typebox/value';
 import { MAX_GENERATED_IMAGES, MAX_REFERENCE_IMAGE_INPUTS } from './image-input.js';
 import { imageResizeSchema } from './resize-schema.js';
+import { bulkSearchDescription, bulkSearchProperties, searchProperties } from './search/parameters.js';
 import { HARD_MAX_SPRITE_FRAMES } from './sprite/settings.js';
 
 export type ImageMcpToolName =
   | 'image_generate'
   | 'image_compare'
   | 'image_search'
+  | 'image_search_bulk'
   | 'image_search_compare'
   | 'sprite_generate';
 
@@ -96,20 +98,8 @@ const compareProperties = {
   outputDir: generateProperties.outputDir,
 };
 
-const searchProperties = {
-  query: Type.String({
-    minLength: 1,
-    maxLength: 200,
-    description: 'Existing-image search query of at most 50 words. Not a generation prompt.',
-  }),
-  limit: Type.Optional(
-    Type.Integer({
-      minimum: 1,
-      maximum: 20,
-      description: 'Maximum candidates per configured provider; existing default 5.',
-    }),
-  ),
-  resize: Type.Optional(imageResizeSchema()),
+const mcpSearchProperties = {
+  ...searchProperties,
   outputDir: Type.Optional(Type.String({ minLength: 1, description: 'Download directory relative to the MCP process cwd.' })),
 };
 
@@ -165,13 +155,19 @@ export function buildImageMcpToolDefinitions(
     {
       name: 'image_search',
       description: imageSearchDescription,
-      inputSchema: Type.Object(searchProperties, { additionalProperties: false }),
+      inputSchema: Type.Object(mcpSearchProperties, { additionalProperties: false }),
+      annotations: paidNetwork,
+    },
+    {
+      name: 'image_search_bulk',
+      description: bulkSearchDescription,
+      inputSchema: Type.Object({ ...bulkSearchProperties, outputDir: mcpSearchProperties.outputDir }, { additionalProperties: false }),
       annotations: paidNetwork,
     },
     {
       name: 'image_search_compare',
       description: imageSearchCompareDescription,
-      inputSchema: Type.Object(searchProperties, { additionalProperties: false }),
+      inputSchema: Type.Object(mcpSearchProperties, { additionalProperties: false }),
       annotations: paidNetwork,
     },
   );

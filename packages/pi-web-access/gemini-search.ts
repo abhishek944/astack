@@ -421,6 +421,8 @@ export interface FullSearchOptions extends SearchOptions {
 	/** Forwarded to providers that understand them (category: Exa; objective: Exa, Parallel); ignored elsewhere. */
 	category?: string;
 	objective?: string;
+	/** One combined ranking for related Parallel REST keywords, never a fallback chain. */
+	additionalQueries?: string[];
 }
 
 function errorMessage(err: unknown): string {
@@ -897,6 +899,9 @@ export async function search(query: string, options: FullSearchOptions = {}): Pr
 		? config.searchProvider
 		: options.provider;
 	assertSearchProviderSelectionAllowed(provider, "Requested provider");
+	if (options.additionalQueries !== undefined && provider !== "parallel") {
+		throw new Error('additionalQueries requires the "parallel" search provider.');
+	}
 	if (Array.isArray(provider)) {
 		// Only a config-default array falls back to searchRouting; a per-call array stays strict.
 		const fromConfig = options.providerFromConfig === true || options.provider === undefined || options.provider === "auto";

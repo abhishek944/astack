@@ -1,17 +1,15 @@
 import { isProjectTrusted } from '@amaster.ai/pi-shared/settings';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
-import { imageResizeSchema } from '../resize-schema.js';
+import { bulkSearchDescription, bulkSearchProperties, searchProperties } from './parameters.js';
 import { imageSearchCredential, loadImageSearchSettings } from './config.js';
 import { imageSearchErrorMessage } from './errors.js';
 import { DEFAULT_SEARCH_OUTPUT_DIR } from '../output-defaults.js';
-import { compareImageSearches, searchImages } from './search.js';
+import { compareImageSearches, searchImages, searchImagesBulk } from './search.js';
 import { IMAGE_SEARCH_PROVIDERS } from './types.js';
 
 const parameters = Type.Object({
-  query: Type.String({ minLength: 1, maxLength: 200, description: 'Find and download existing images matching this search query (at most 50 words). Not a generation prompt.' }),
-  limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 20, description: 'Maximum candidates per provider; default 5. Download failures and unsupported formats are excluded, so fewer usable files may be returned.' })),
-  resize: Type.Optional(imageResizeSchema()),
+  ...searchProperties,
   outputDir: Type.Optional(Type.String({ minLength: 1, description: `Download directory, relative to cwd. Default ${DEFAULT_SEARCH_OUTPUT_DIR}.` })),
 }, { additionalProperties: false });
 
@@ -31,6 +29,10 @@ const resultSchema = Type.Object({
   attempts: Type.Array(Type.Object({ route: routeSchema, status: Type.Union([Type.Literal('success'), Type.Literal('failed')]), error: Type.Optional(Type.String()) })),
   rejected: Type.Array(Type.Object({ imageUrl: Type.String(), reason: Type.String() })),
 });
+const bulkSchema = Type.Object({ entries: Type.Array(Type.Union([
+  Type.Object({ id: Type.String(), status: Type.Literal('success'), result: resultSchema }),
+  Type.Object({ id: Type.String(), status: Type.Union([Type.Literal('failed'), Type.Literal('cancelled')]), error: Type.String() }),
+])) });
 const comparisonSchema = Type.Object({ entries: Type.Array(Type.Union([
   Type.Object({ route: routeSchema, status: Type.Literal('success'), result: resultSchema }),
   Type.Object({ route: routeSchema, status: Type.Union([Type.Literal('failed'), Type.Literal('cancelled')]), error: Type.String() }),
@@ -65,6 +67,29 @@ export function registerImageSearchTools(pi: ExtensionAPI): void {
           structuredContent: result,
         };
       } catch (error) { throw new Error(`image_search failed: ${imageSearchErrorMessage(error)}`); }
+    },
+  });
+  pi.registerTool({
+    name: 'image_search_bulk',
+    label: 'ImageSearchBulk',
+    description: bulkSearchDescription,
+    promptSnippet: 'Search multiple image queries with a separate result limit per query.',
+    promptGuidelines: [
+      'When asked for separate lists for one product, use one image_search_bulk call with one item per variation. Do not treat results from different queries as unique or use search rank as classifier confidence.',
+    ],
+    parameters: Type.Object({ ...bulkSearchProperties, outputDir: parameters.properties.outputDir }, { additionalProperties: false }),
+    ...{ outputSchema: bulkSchema },
+    async execute(_id, params, signal, _onUpdate, ctx) {
+      try {
+        const settings = loadImageSearchSettings(ctx.cwd, isProjectTrusted(ctx));
+        const result = await searchImagesBulk(params, { settings, cwd: ctx.cwd, ...(signal ? { signal } : {}) });
+        return {
+          content: [{ type: 'text' as const, text: `${notice}\n\n${JSON.stringify(result, null, 2)}` }],
+          details: result,
+          structuredContent: result,
+          ...(result.entries.some((entry) => entry.status === 'success') ? {} : { isError: true }),
+        };
+      } catch (error) { throw new Error(`image_search_bulk failed: ${imageSearchErrorMessage(error)}`); }
     },
   });
   pi.registerTool({

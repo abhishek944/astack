@@ -12,7 +12,8 @@ import { MAX_GENERATED_IMAGES, MAX_REFERENCE_IMAGE_INPUTS } from './image-input.
 import { imageResizeSchema } from './resize-schema.js';
 import { normalizeImageSearchSettings } from './search/config.js';
 import { imageSearchErrorMessage } from './search/errors.js';
-import { compareImageSearches, searchImages } from './search/search.js';
+import { bulkSearchDescription, bulkSearchProperties, searchProperties } from './search/parameters.js';
+import { compareImageSearches, searchImages, searchImagesBulk } from './search/search.js';
 import { buildSpriteToolParameters } from './sprite/schema.js';
 import { formatSpriteToolResult, spriteProgressMessage } from './sprite/format.js';
 import { normalizeSpriteSettings } from './sprite/settings.js';
@@ -114,13 +115,7 @@ const compareParameters = Type.Object({
     description: 'Output filename prefix; each comparison entry gets a numbered suffix.' })),
 }, { additionalProperties: false });
 
-const searchParameters = Type.Object({
-  query: Type.String({ minLength: 1, maxLength: 200,
-    description: 'Find and download existing images matching this search query (at most 50 words). Not a generation prompt.' }),
-  limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 20,
-    description: 'Maximum candidates per provider; default 5. Failed or unsupported candidates are excluded.' })),
-  resize: Type.Optional(imageResizeSchema()),
-}, { additionalProperties: false });
+const searchParameters = Type.Object(searchProperties, { additionalProperties: false });
 
 const SEARCH_NOTICE =
   'Images are downloaded and validated local files; failed or unsupported candidates are excluded and listed in rejected. ' +
@@ -371,6 +366,30 @@ export function createImageExtension(
     },
   });
 
+  const searchBulkTool = defineTool({
+    name: 'image_search_bulk',
+    description: bulkSearchDescription,
+    parameters: Type.Object(bulkSearchProperties, { additionalProperties: false }),
+    replay: 'unsafe',
+    executionMode: 'parallel',
+    async execute(args, api, context) {
+      const cwd = await resolveCwd(api, context, configuredCwd);
+      try {
+        const result = await searchImagesBulk(args, {
+          settings: frozenSearchSettings, cwd,
+          ...(context.abortSignal ? { signal: context.abortSignal } : {}),
+        });
+        return {
+          content: [{ type: 'text', text: `${SEARCH_NOTICE}\n\n${JSON.stringify(result, null, 2)}` }],
+          details: toJson(result),
+          ...(result.entries.some((entry) => entry.status === 'success') ? {} : { isError: true }),
+        };
+      } catch (error) {
+        return { isError: true, content: [{ type: 'text', text: `image_search_bulk failed: ${imageSearchErrorMessage(error)}` }] };
+      }
+    },
+  });
+
   const searchCompareTool = defineTool({
     name: 'image_search_compare',
     description: 'Explicitly compare existing-image search results using exactly pi-image-search.compare, in configured '
@@ -445,6 +464,7 @@ export function createImageExtension(
     tools: [
       ...(generationEnabled ? [generateTool, compareTool] : []),
       searchTool,
+      searchBulkTool,
       searchCompareTool,
       ...(spriteEnabled ? [spriteTool] : []),
     ],

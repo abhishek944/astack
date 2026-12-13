@@ -23,8 +23,8 @@ import {
 } from './mcp-tool-definitions.js';
 import { imageSearchErrorMessage } from './search/errors.js';
 import { loadImageSearchSettings } from './search/config.js';
-import { compareImageSearches, searchImages } from './search/search.js';
-import type { ImageSearchSettings } from './search/types.js';
+import { compareImageSearches, searchImages, searchImagesBulk } from './search/search.js';
+import type { ImageSearchBulkParams, ImageSearchSettings } from './search/types.js';
 import { runSpritePipeline } from './sprite/pipeline.js';
 import { normalizeSpriteSettings } from './sprite/settings.js';
 import type { CompareImageParams, GenerateImageParams, ImageGenResult, ImageGenSettings } from './types.js';
@@ -141,6 +141,12 @@ export function createImageMcpServer(options: ImageMcpServerOptions = {}): Serve
             ...(signal ? { signal } : {}),
           });
           return jsonResult(result, `Image search via ${result.provider}: ${result.images.length} validated image(s).`);
+        }
+        case 'image_search_bulk': {
+          const result = await searchImagesBulk(args as ImageSearchBulkParams, { cwd, settings: searchSettings, signal });
+          const response = jsonResult(result, `Bulk image search: ${result.entries.length} item(s).`);
+          if (!result.entries.some((entry) => entry.status === 'success')) response.isError = true;
+          return response;
         }
         case 'image_search_compare': {
           const result = await compareImageSearches(args as Parameters<typeof compareImageSearches>[0], {

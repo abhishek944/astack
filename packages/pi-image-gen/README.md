@@ -215,7 +215,7 @@ Set `pi-image-gen.enabled` to `false` to disable every generation path in this p
 
 Run `/image-gen reload` after editing settings (restart a standalone MCP server). In Pi, `image_generate`, `image_compare` and `sprite_generate` are removed from active tools; in the MCP server and native Durable extension those generation tools are omitted from the catalog. Direct library calls to `generateImage()`, `compareImages()` and `runSpritePipeline()` throw a body-free `ImageGenError` before route selection, credential lookup or provider calls, rather than returning a fake success. `/image-gen list` and `/image-gen doctor` report the disabled state without inspecting credentials. An invalid non-boolean value is rejected at the settings boundary.
 
-This switch does not affect `image_search`, `image_search_compare`, the `/image-search` command, or the independent `pi-image-search` settings. Sprite generation still needs its own `spriteGeneration.enabled: true` and can never bypass the master switch.
+This switch does not affect `image_search`, `image_search_bulk`, `image_search_compare`, the `/image-search` command, or the independent `pi-image-search` settings. Sprite generation still needs its own `spriteGeneration.enabled: true` and can never bypass the master switch.
 
 In global and agent settings, `apiKey`, `baseUrl`, and `headers` values support `$VAR` and `${VAR}` environment interpolation. Fallbacks require the braced form (for example, `${FOO:-default}`); `$FOO:-default` is not supported. Project settings keep all of these placeholders literal.
 
@@ -269,7 +269,7 @@ Configure its separate **`pi-image-search`** namespace in `settings.json`:
       "brave": { "apiKey": "${BRAVE_SEARCH_API_KEY}" },
       "serpapi": { "apiKey": "${SERPAPI_API_KEY}" },
       "tavily": { "apiKey": "${TAVILY_API_KEY}" },
-      "parallel": { "apiKey": "${PARALLEL_API_KEY}", "mode": "fast" },
+      "parallel": { "apiKey": "${PARALLEL_API_KEY}", "mode": "fast", "maxResults": 8, "location": "us" },
       "openai-responses": { "apiKey": "${OPENAI_RESPONSES_API_KEY}", "model": "gpt-6.2-astra" }
     }
   }
@@ -305,12 +305,26 @@ image_search({ query: "red panda in a tree", limit: 5 })
 ```
 
 - `query`: 1–200 characters after trimming, at most 50 words (the common supported provider limits).
-- `limit`: 1–20 candidates, default 5. Providers may return fewer.
-Every search downloads and validates candidates; only still JPEG, PNG and WebP are supported. Failed/unsupported candidates are excluded from `images` and listed in `rejected` with reasons. Download failure never starts a provider fallback or another search.
-
+- `limit`: 1–20 candidates per provider, default 5 unless a Parallel ceiling is configured. Providers may return fewer.
+- `additionalQueries`: one or two alternate phrases (1–200 characters each) for the same subject. [Parallel Images](https://docs.parallel.ai/image-search/best-practices) combines them with `query` in one request with one result limit, not separate searches per item. Other providers use only `query`.
+- `objective`: optional ranking context (1–5,000 characters), sent only to Parallel Images. Keep the query short and use the objective to describe the images you want.
 - `resize`: optional `{ width, height, fit?: "contain" | "cover" }`. Both dimensions must be integers from 1–8192, with at most 40 million pixels. `contain` (default) preserves proportions and pads transparently; `cover` explicitly crops. Output is PNG, with the original saved unchanged.
 - `outputDir`: optional download directory; default `<cwd>/var/pi-image-gen/search`. The library resolves relative paths against `options.cwd` (or the process cwd).
 - No provider/model overrides are accepted by the tool arguments; Parallel `mode` and OpenAI Responses `model` come only from provider settings.
+
+To use Parallel, set `PARALLEL_API_KEY` in Pi's environment and set `pi-image-search.default` to `{ "provider": "parallel" }`. The optional `providers.parallel` settings apply to default, fallback and comparison routes. `mode` is `fast` (the package default) or `advanced` (higher cost); `turbo` and `basic` are [web search modes](https://docs.parallel.ai/search/modes), not image modes. `location` is an optional two-letter country code. `maxResults` (1–20) sets both the default and the ceiling for Parallel only. With the settings above, omitting `limit` or requesting 12 asks Parallel for 8 candidates; this request asks for 3:
+
+```js
+image_search({
+  query: "Eames lounge chair",
+  additionalQueries: ["Eames recliner with ottoman", "Eames lounge chair side view"],
+  objective: "Product photos on a white background",
+  limit: 3
+})
+```
+
+Every search downloads and validates candidates; only still JPEG, PNG and WebP are supported. Failed/unsupported candidates are excluded from `images` and listed in `rejected` with reasons. Download failure never starts a provider fallback or another search.
+
 - The whole ordinary search, including fallback and downloads, shares one deadline: `requestTimeoutMs` defaults to 30000, allowed 1000–120000.
 - Configured fallback runs only for missing credentials or HTTP 401/403/404/429. Empty results are successful and do **not** trigger fallback. Timeout, transport errors, invalid responses and other HTTP failures stop the search; there is no blind retry.
 - Every fallback explicitly authorizes sending the query to another provider, which may have different coverage, terms and billing. Avoid mixing Openverse with general-web fallback when you require an open-license collection.
@@ -338,6 +352,29 @@ image_search({
 
 Always verify reuse rights at the original source. Openverse license metadata is useful evidence, not a guarantee. A web search hit does not imply permission to download, edit or redistribute it. For an authorized edit, a selected `imageUrl` can be passed to `image_generate({ prompt: "...", image: [imageUrl] })`; the existing generation reference loader separately checks URL safety and image bytes. Search never starts generation automatically.
 
+### Bulk image search
+
+Use `image_search_bulk` for **independent result lists**, whether for one product or different products. Each item runs a separate search through the configured default and fallback routes, with its own deadline and potential charges. For low-cost Parallel image searches, set `pi-image-search.default.provider` to `parallel` and `pi-image-search.providers.parallel.mode` to `fast`. `turbo` is available for web search only.
+
+For one product, keep the exact model and variant fixed. Give each variation its own ID and query:
+
+```js
+image_search_bulk({
+  items: [
+    { id: "exact", query: "Sony WH-1000XM5 black headphones" },
+    { id: "front", query: "Sony WH-1000XM5 black front view" },
+    { id: "studio", query: "Sony WH-1000XM5 black white background" }
+  ],
+  limit: 5
+})
+```
+
+This asks for up to 15 candidates. Set `limit: 10` for up to 30. For a single combined list instead, use `image_search` with `additionalQueries`. Independent lists can overlap: deduplicate downloaded files by content before classification and keep the source IDs for attribution. The search tool does not call a classifier.
+
+Supply 1–10 items with distinct `id` values (1–128 characters). The IDs identify local results and are not part of the search query. The tool validates the batch before searching, runs up to three items at once, and returns `entries` in input order. Each entry has `id`, `status` and either a normal search `result` or a failure/cancellation `error`. A failed item does not discard successful items. `limit` applies **per item**; `resize` and `outputDir` apply to the batch where supported.
+
+Parallel returns ranked candidates, not match probabilities or a selected winner. Both `fast` and `advanced` return up to 20 images per item. Check product identity and image quality separately.
+
 ### Independent search library
 
 The separate package entry does not import generation or Pi runtime modules:
@@ -355,7 +392,7 @@ const result = await searchImages({ query: 'red panda', limit: 5 }, { settings }
 const comparison = await compareImageSearches({ query: 'red panda', limit: 5 }, { settings });
 ```
 
-Both functions accept an optional `signal` in the options. `loadImageSearchSettings(cwd, projectTrusted)` loads search settings explicitly for library hosts. The settings-only `/durable` entry additionally registers native `image_search` and `image_search_compare` tools from explicit search settings; this Node search entry itself does not claim a portable runtime.
+For bulk search, import `searchImagesBulk` from the same entry and pass the bulk tool arguments and `{ settings }`. All three functions accept an optional `signal` in the options. `loadImageSearchSettings(cwd, projectTrusted)` loads search settings explicitly for library hosts. The settings-only `/durable` entry additionally registers native `image_search`, `image_search_bulk` and `image_search_compare` tools from explicit search settings; this Node search entry itself does not claim a portable runtime.
 
 ## DeepSeek Harness
 
@@ -1077,7 +1114,7 @@ The optional `sprite-gen` skill (`skills/sprite-gen/SKILL.md`) explains one-acti
 
 ## Use from other agents (MCP)
 
-The package includes an independent stdio MCP server. It exposes `image_generate`, `image_compare`, `image_search`, and `image_search_compare`, plus `sprite_generate` when `spriteGeneration.enabled` is true. With `pi-image-gen.enabled: false`, the three generation tools are omitted from the catalog while both search tools remain available. Tool names and settings stay package-owned; there is no gateway and no hosted HTTP endpoint. Provider credentials, routes, and model selection come from this package's normal configuration.
+The package includes an independent stdio MCP server. It exposes `image_generate`, `image_compare`, `image_search`, `image_search_bulk`, and `image_search_compare`, plus `sprite_generate` when `spriteGeneration.enabled` is true. With `pi-image-gen.enabled: false`, the three generation tools are omitted from the catalog while all search tools remain available. Tool names and settings stay package-owned; there is no gateway and no hosted HTTP endpoint. Provider credentials, routes, and model selection come from this package's normal configuration.
 
 Add it as one MCP server, separate from any classifier or web server:
 

@@ -19,5 +19,5 @@ export const DEFAULT_IMAGE_OUTPUT_DIR = `${IMAGE_GEN_VAR_NAMESPACE}/images`;
 /** Default sprite run root for `sprite_generate`. */
 export const DEFAULT_SPRITE_OUTPUT_DIR = `${IMAGE_GEN_VAR_NAMESPACE}/sprites`;
 
-/** Default download directory for `image_search` and `image_search_compare`. */
+/** Default download directory for all image search tools. */
 export const DEFAULT_SEARCH_OUTPUT_DIR = `${IMAGE_GEN_VAR_NAMESPACE}/search`;

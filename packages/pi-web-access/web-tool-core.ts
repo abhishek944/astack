@@ -57,6 +57,7 @@ export interface WebSearchConfig {
 	brightdataApiKey?: unknown;
 	kagiApiKey?: unknown;
 	ollamaApiKey?: unknown;
+	parallelMode?: unknown;
 	youApiKey?: unknown;
 	baizhiApiKey?: unknown;
 	zaiApiKey?: unknown;
@@ -234,6 +235,14 @@ export function normalizeRecencyFilter(value: unknown): RecencyFilter | undefine
 	return value === "day" || value === "week" || value === "month" || value === "year"
 		? value
 		: undefined;
+}
+
+export function webSearchQueries(params: WebSearchParams): string[] {
+	const queries = normalizeQueryList(Array.isArray(params.queries) ? params.queries : expandQueryString(params.query));
+	if (params.additionalQueries !== undefined && (params.queries !== undefined || queries.length !== 1)) {
+		throw new Error("Use additionalQueries with one query, not a list of independent searches.");
+	}
+	return queries;
 }
 
 export function normalizeQueryList(queryList: unknown[]): string[] {
@@ -897,10 +906,7 @@ export function createWebToolCore(host: WebToolCoreHost): WebToolCoreInstance {
 		const model = validateSearchModelOverride(params.provider, params.model);
 		const { extensionContext: ctx, onUpdate, browserCookieConsent } = call;
 		return runWithProxy(typeof params.proxy === "string" ? params.proxy : undefined, async () => {
-			const rawQueryList: unknown[] = Array.isArray(params.queries)
-				? params.queries
-				: (params.query !== undefined ? expandQueryString(params.query) : []);
-			const queryList = normalizeQueryList(rawQueryList);
+			const queryList = webSearchQueries(params);
 			const recencyFilter = normalizeRecencyFilter(params.recencyFilter);
 
 			if (queryList.length === 0) {
@@ -932,6 +938,7 @@ export function createWebToolCore(host: WebToolCoreHost): WebToolCoreInstance {
 						recencyFilter,
 						domainFilter: params.domainFilter,
 						objective: params.objective,
+						additionalQueries: params.additionalQueries,
 						includeContent: params.includeContent,
 						category: params.category,
 						signal,

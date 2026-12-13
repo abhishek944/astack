@@ -63,24 +63,38 @@ export function normalizeImageSearchSettings(value: unknown): ImageSearchSetting
       }
       const allowed = new Set([
         'apiKey',
-        ...(id === 'parallel' ? ['mode'] : []),
+        ...(id === 'parallel' ? ['mode', 'maxResults', 'location'] : []),
         ...(id === 'openai-responses' ? ['model'] : []),
       ]);
       if (Object.keys(config).some((key) => !allowed.has(key))) {
-        throw new ImageSearchError('Search provider settings accept apiKey, plus mode for parallel and model for openai-responses.', 'configuration');
+        throw new ImageSearchError(`Unsupported ${id} image search setting. Allowed: ${[...allowed].join(', ')}.`, 'configuration');
       }
       if (config.apiKey !== undefined && typeof config.apiKey !== 'string') {
         throw new ImageSearchError('Search provider apiKey must be a string.', 'configuration');
       }
-      if (config.mode !== undefined && config.mode !== 'fast' && config.mode !== 'advanced') {
-        throw new ImageSearchError('parallel mode must be "fast" or "advanced".', 'configuration');
+      const providerConfig: ImageSearchProviderConfig = {};
+      if (config.mode !== undefined) {
+        if (config.mode !== 'fast' && config.mode !== 'advanced') {
+          throw new ImageSearchError('Parallel Images mode must be "fast" or "advanced". "turbo" and "basic" are web search modes only.', 'configuration');
+        }
+        providerConfig.mode = config.mode;
+      }
+      if (config.maxResults !== undefined) {
+        if (typeof config.maxResults !== 'number' || !Number.isInteger(config.maxResults) || config.maxResults < 1 || config.maxResults > 20) {
+          throw new ImageSearchError('Parallel Images maxResults must be an integer from 1 to 20.', 'configuration');
+        }
+        providerConfig.maxResults = config.maxResults;
+      }
+      if (config.location !== undefined) {
+        if (typeof config.location !== 'string' || !/^[a-z]{2}$/i.test(config.location.trim())) {
+          throw new ImageSearchError('Parallel Images location must be a two-letter country code, such as "us".', 'configuration');
+        }
+        providerConfig.location = config.location.trim().toLowerCase();
       }
       if (config.model !== undefined && (typeof config.model !== 'string' || !config.model.trim())) {
         throw new ImageSearchError('openai-responses model must be a nonempty string.', 'configuration');
       }
-      const providerConfig: ImageSearchProviderConfig = {};
       if (config.apiKey !== undefined) providerConfig.apiKey = config.apiKey;
-      if (config.mode === 'fast' || config.mode === 'advanced') providerConfig.mode = config.mode;
       if (typeof config.model === 'string' && config.model.trim()) providerConfig.model = config.model.trim();
       settings.providers[id] = providerConfig;
     }

@@ -2,11 +2,11 @@ import { safeFetch } from '@amaster.ai/pi-shared';
 import { readResponseBytes } from '../core/response.js';
 import { imageSearchCredential, isRecord } from './config.js';
 import { ImageSearchError } from './errors.js';
-import type { ImageSearchCandidate, ImageSearchParallelMode, ImageSearchProvider, ImageSearchSettings } from './types.js';
+import type { ImageSearchCandidate, ImageSearchParams, ImageSearchProvider, ImageSearchSettings } from './types.js';
 
 const MAX_JSON_BYTES = 2 * 1024 * 1024;
 const FALLBACK_STATUSES = new Set([401, 403, 404, 429]);
-const DEFAULT_PARALLEL_MODE: ImageSearchParallelMode = 'fast';
+const DEFAULT_SEARCH_LIMIT = 5;
 const DEFAULT_OPENAI_RESPONSES_MODEL = 'gpt-6.2-astra';
 type Row = Record<string, unknown>;
 
@@ -181,10 +181,11 @@ function parallelImage(value: unknown): ImageSearchCandidate | undefined {
   };
 }
 
-async function searchParallel(query: string, limit: number, settings: ImageSearchSettings, signal: AbortSignal): Promise<ImageSearchCandidate[]> {
+async function searchParallel(params: ImageSearchParams, settings: ImageSearchSettings, signal: AbortSignal): Promise<ImageSearchCandidate[]> {
   const key = requireCredential('parallel', settings);
-  const configuredMode = settings.providers?.parallel?.mode;
-  const mode = configuredMode === 'advanced' ? 'advanced' : DEFAULT_PARALLEL_MODE;
+  const { mode = 'fast', maxResults, location } = settings.providers?.parallel ?? {};
+  const requested = params.limit ?? maxResults ?? DEFAULT_SEARCH_LIMIT;
+  const limit = maxResults === undefined ? requested : Math.min(requested, maxResults);
   const url = new URL('https://api.parallel.ai/v1/images/search');
   const init: RequestInit = {
     method: 'POST',
@@ -196,9 +197,10 @@ async function searchParallel(query: string, limit: number, settings: ImageSearc
       'x-api-key': key,
     },
     body: JSON.stringify({
-      search_queries: [query],
+      search_queries: params.additionalQueries ? [params.query, ...params.additionalQueries] : [params.query],
+      objective: params.objective,
       mode,
-      advanced_settings: { max_results: limit },
+      advanced_settings: { max_results: limit, location },
     }),
   };
   return withProviderErrors('parallel', signal, async () => {
@@ -304,13 +306,13 @@ function normalize(provider: ImageSearchProvider, row: Row): ImageSearchCandidat
 
 export async function searchProvider(
   provider: ImageSearchProvider,
-  query: string,
-  limit: number,
+  params: ImageSearchParams,
   settings: ImageSearchSettings,
   signal: AbortSignal,
 ): Promise<ImageSearchCandidate[]> {
+  if (provider === 'parallel') return searchParallel(params, settings, signal);
+  const { query, limit = DEFAULT_SEARCH_LIMIT } = params;
   if (provider === 'tavily') return searchTavily(query, limit, settings, signal);
-  if (provider === 'parallel') return searchParallel(query, limit, settings, signal);
   if (provider === 'openai-responses') return searchOpenAIResponses(query, limit, settings, signal);
   const key = imageSearchCredential(provider, settings);
   if (!key && provider !== 'openverse') {
