@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { safeFetch } from '@amaster.ai/pi-shared';
 import { readResponseBytes } from '../core/response.js';
 import { MAX_IMAGE_BYTES } from '../image-input.js';
+import { imageMimeExtension, imageMimePolicyRejection } from '../image-mime.js';
 import { writeUnique } from '../node/output-files.js';
 import { DEFAULT_SEARCH_OUTPUT_DIR } from '../output-defaults.js';
 import { inspectRaster, RasterError, resizeRaster } from '../node/raster.js';
@@ -31,11 +32,16 @@ export async function downloadSearchImages(
         // Race DNS lookup too: safeFetch DNS itself does not observe AbortSignal.
         const bytes = await downloadBytes(url, candidateSignal);
         const original = await inspectRaster(bytes);
+        const policyRejection = imageMimePolicyRejection(original.mimeType, params);
+        if (policyRejection) {
+          rejected.push({ imageUrl: candidate.imageUrl, reason: policyRejection });
+          continue;
+        }
         const resized = params.resize ? await resizeRaster(bytes, params.resize) : undefined;
         candidateSignal.throwIfAborted();
         await mkdir(directory, { recursive: true });
         const stem = `search-${candidate.provider}-${Date.now()}-${index + 1}`;
-        const extension = original.mimeType === 'image/jpeg' ? 'jpg' : original.mimeType === 'image/webp' ? 'webp' : 'png';
+        const extension = imageMimeExtension(original.mimeType);
         const originalPath = await writeUnique(directory, stem, extension, bytes, candidateSignal);
         created.push(originalPath);
         let path = originalPath;
@@ -71,17 +77,17 @@ async function downloadBytes(url: URL, signal: AbortSignal): Promise<Uint8Array>
     signal.addEventListener('abort', abort, { once: true });
     if (signal.aborted) { signal.removeEventListener('abort', abort); abort(); return; }
     void (async () => {
-      const response = await safeFetch(url, { signal, headers: { Accept: 'image/jpeg,image/png,image/webp' } });
+      const response = await safeFetch(url, { signal, headers: { Accept: 'image/avif,image/webp,image/png,image/*,*/*;q=0.8' } });
       if (signal.aborted) { await response.body?.cancel(); signal.throwIfAborted(); }
       if (!response.ok) {
         await response.body?.cancel();
         throw new RasterError(`Image download returned HTTP ${response.status}.`);
       }
       const contentType = response.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();
-      if (contentType && contentType !== 'application/octet-stream' &&
-          !['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(contentType)) {
+      if (contentType && contentType !== 'application/octet-stream' && contentType !== 'binary/octet-stream' &&
+          !contentType.startsWith('image/')) {
         await response.body?.cancel();
-        throw new RasterError('Unsupported response content type. Only JPEG, PNG and WebP images are supported.');
+        throw new RasterError('Unsupported response content type. Expected an image.');
       }
       return readResponseBytes(response, MAX_IMAGE_BYTES);
     })().then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));

@@ -1,10 +1,29 @@
 import sharp from 'sharp';
-import { MAX_IMAGE_BYTES, sniffMime } from '../image-input.js';
+import { MAX_IMAGE_BYTES } from '../image-input.js';
+import { sniffSearchImageMime, type ImageSearchMimeType } from '../image-mime.js';
 import type { ImageResize } from '../types/image.js';
 
 export const MAX_RASTER_PIXELS = 40_000_000;
 export const MAX_RESIZE_EDGE = 8192;
-const MIME = { jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' } as const;
+
+const SHARP_FORMAT_MIME: Readonly<Record<string, readonly ImageSearchMimeType[]>> = {
+  jpeg: ['image/jpeg'],
+  png: ['image/png'],
+  webp: ['image/webp'],
+  gif: ['image/gif'],
+  tiff: ['image/tiff'],
+  svg: ['image/svg+xml'],
+  heif: ['image/avif', 'image/heic', 'image/heif'],
+  avif: ['image/avif', 'image/heic', 'image/heif'],
+};
+
+export type InspectedRaster = {
+  mimeType: ImageSearchMimeType;
+  width: number;
+  height: number;
+  /** Animated or multi-page input is preserved unchanged and cannot be resized. */
+  animated: boolean;
+};
 
 /** Local policy errors only; decoder errors must never expose source URLs or bytes. */
 export class RasterError extends Error {}
@@ -23,15 +42,24 @@ export function validateResize(value: unknown): asserts value is ImageResize | u
   }
 }
 
-/** Full decode, not just header sniffing. Only still JPEG/PNG/WebP enter processing. */
-export async function inspectRaster(bytes: Uint8Array): Promise<{ mimeType: string; width: number; height: number }> {
+/**
+ * Check that downloaded bytes are a supported, complete image. Formats decoded
+ * by Sharp are fully decoded; BMP and ICO are validated from their headers and
+ * preserved as originals. Animation is preserved and flagged for resize policy.
+ */
+export async function inspectRaster(bytes: Uint8Array): Promise<InspectedRaster> {
   if (!bytes.length || bytes.length > MAX_IMAGE_BYTES) throw new RasterError('Image exceeds the 20 MiB byte limit or is empty.');
-  const detected = sniffMime(bytes);
-  if (detected === 'image/png' && hasAnimationControl(bytes)) {
-    throw new RasterError('Animated images are not supported for downloading or resizing.');
+  const detected = sniffSearchImageMime(bytes);
+  if (!detected) {
+    throw new RasterError('Unsupported image format. Supported image types are JPEG, PNG, WebP, GIF, TIFF, HEIF/HEIC, AVIF, SVG, BMP and ICO.');
   }
-  if (!Object.values(MIME).some((mime) => mime === detected)) {
-    throw new RasterError('Unsupported image format. Only still JPEG, PNG and WebP are supported.');
+  if (detected === 'image/bmp') {
+    const dimensions = inspectBmp(bytes);
+    return { mimeType: detected, ...dimensions, animated: false };
+  }
+  if (detected === 'image/x-icon') {
+    const dimensions = inspectIco(bytes);
+    return { mimeType: detected, ...dimensions, animated: false };
   }
   try {
     const image = sharp(bytes, { limitInputPixels: MAX_RASTER_PIXELS, failOn: 'warning' });
@@ -39,15 +67,75 @@ export async function inspectRaster(bytes: Uint8Array): Promise<{ mimeType: stri
     if (!metadata.width || !metadata.height || metadata.width * metadata.height > MAX_RASTER_PIXELS) {
       throw new RasterError('Image dimensions are missing or exceed 40 million pixels.');
     }
-    if ((metadata.pages ?? 1) > 1) throw new RasterError('Animated images are not supported for downloading or resizing.');
-    const mimeType = MIME[metadata.format as keyof typeof MIME];
-    if (!mimeType || mimeType !== detected) throw new RasterError('Image format does not match its bytes.');
+    const expected = metadata.format ? SHARP_FORMAT_MIME[metadata.format] : undefined;
+    if (!expected?.includes(detected)) throw new RasterError('Image format does not match its bytes.');
+    const animated = (metadata.pages ?? 1) > 1 || (detected === 'image/png' && hasAnimationControl(bytes));
     await image.stats();
-    return { mimeType, width: metadata.width, height: metadata.height };
+    return { mimeType: detected, width: metadata.width, height: metadata.height, animated };
   } catch (error) {
     if (error instanceof RasterError) throw error;
     throw new RasterError('Image could not be fully decoded within the supported raster limits.');
   }
+}
+
+function inspectBmp(bytes: Uint8Array): { width: number; height: number } {
+  if (bytes.length < 26) throw new RasterError('BMP header is truncated.');
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const pixelOffset = view.getUint32(10, true);
+  const headerSize = view.getUint32(14, true);
+  if (headerSize < 12 || 14 + headerSize > bytes.length) {
+    throw new RasterError('BMP header is invalid or truncated.');
+  }
+  let width: number;
+  let rawHeight: number;
+  if (headerSize === 12) {
+    width = view.getUint16(18, true);
+    rawHeight = view.getUint16(20, true);
+  } else {
+    if (bytes.length < 54) throw new RasterError('BMP header is truncated.');
+    width = view.getInt32(18, true);
+    rawHeight = view.getInt32(22, true);
+  }
+  const height = Math.abs(rawHeight);
+  if (width <= 0 || height <= 0 || width * height > MAX_RASTER_PIXELS) {
+    throw new RasterError('Image dimensions are missing or exceed 40 million pixels.');
+  }
+  if (pixelOffset < 14 + headerSize || pixelOffset > bytes.length) {
+    throw new RasterError('BMP pixel data is truncated.');
+  }
+  return { width, height };
+}
+
+function inspectIco(bytes: Uint8Array): { width: number; height: number } {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const count = view.getUint16(4, true);
+  const directoryEnd = 6 + count * 16;
+  if (count < 1 || count > 256 || directoryEnd > bytes.length) {
+    throw new RasterError('ICO directory is invalid or truncated.');
+  }
+  let width = 0;
+  let height = 0;
+  let largestArea = 0;
+  for (let index = 0; index < count; index++) {
+    const offset = 6 + index * 16;
+    const entryWidth = bytes[offset] === 0 ? 256 : bytes[offset]!;
+    const entryHeight = bytes[offset + 1] === 0 ? 256 : bytes[offset + 1]!;
+    const size = view.getUint32(offset + 8, true);
+    const imageOffset = view.getUint32(offset + 12, true);
+    if (size < 1 || imageOffset < directoryEnd || imageOffset + size > bytes.length) {
+      throw new RasterError('ICO image data is truncated.');
+    }
+    const area = entryWidth * entryHeight;
+    if (area > largestArea) {
+      largestArea = area;
+      width = entryWidth;
+      height = entryHeight;
+    }
+  }
+  if (!width || !height || width * height > MAX_RASTER_PIXELS) {
+    throw new RasterError('Image dimensions are missing or exceed 40 million pixels.');
+  }
+  return { width, height };
 }
 
 /** libvips may expose only APNG's first frame, so inspect PNG's animation control chunk. */
@@ -68,7 +156,11 @@ export async function resizeRaster(bytes: Uint8Array, resize: ImageResize): Prom
   bytes: Uint8Array; mimeType: string; width: number; height: number;
 }> {
   validateResize(resize);
-  await inspectRaster(bytes);
+  const inspected = await inspectRaster(bytes);
+  if (inspected.animated) throw new RasterError('Animated or multi-page images cannot be resized.');
+  if (inspected.mimeType === 'image/bmp' || inspected.mimeType === 'image/x-icon') {
+    throw new RasterError('BMP and ICO images cannot be resized.');
+  }
   try {
     const { data, info } = await sharp(bytes, { limitInputPixels: MAX_RASTER_PIXELS, failOn: 'warning' })
       .autoOrient()

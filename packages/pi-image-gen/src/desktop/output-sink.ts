@@ -12,6 +12,7 @@ import type { GenerateImageOptions } from './options.js';
 const MIME_TO_EXT: Record<string, string> = {
   'image/png': 'png', 'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/webp': 'webp',
   'image/gif': 'gif', 'image/svg+xml': 'svg', 'image/bmp': 'bmp', 'image/tiff': 'tiff', 'image/heic': 'heic', 'image/heif': 'heif',
+  'image/avif': 'avif', 'image/x-icon': 'ico', 'image/vnd.microsoft.icon': 'ico',
 };
 
 export function desktopSink(params: GenerateImageParams, options: GenerateImageOptions, model: string) {

@@ -53,7 +53,7 @@ const imageCompareDescription =
   'Explicitly compare configured image models. Every configured entry is a separate request and may incur charges. Never changes the default or accepts arbitrary providers.';
 
 const imageSearchDescription =
-  'Find and download existing images with the independently configured pi-image-search routes. Validates local files and returns source/license metadata; no generation. Downloads may incur provider charges.';
+  'Find and download existing images with the independently configured pi-image-search routes. Validates downloadable local files and returns source/license metadata; no generation. Optional allowedMimeTypes/excludeMimeTypes filter detected MIME types. Downloads may incur provider charges.';
 
 const imageSearchCompareDescription =
   'Explicitly compare configured image-search providers. Each configured provider may incur charges. Do not use this to recover from an ordinary empty search.';

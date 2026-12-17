@@ -102,7 +102,7 @@ export function sniffOutputMime(bytes: Uint8Array): string | undefined {
 
 const SVG_HEAD_BYTES = 1024;
 
-function looksLikeSvgDocument(bytes: Uint8Array): boolean {
+export function looksLikeSvgDocument(bytes: Uint8Array): boolean {
   if (!bytes.length) return false;
   let head: string;
   try {

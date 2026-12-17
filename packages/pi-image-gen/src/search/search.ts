@@ -1,3 +1,4 @@
+import { parseImageMimeTypeList } from '../image-mime.js';
 import { RasterError, validateResize } from '../node/raster.js';
 import { downloadSearchImages } from './download.js';
 import { normalizeImageSearchSettings } from './config.js';
@@ -35,6 +36,14 @@ function input(params: ImageSearchParams): ImageSearchParams {
   }
   try { validateResize(params.resize); }
   catch (error) { throw new ImageSearchError(error instanceof RasterError ? error.message : 'Invalid resize.', 'input'); }
+  let allowedMimeTypes: string[] | undefined;
+  let excludeMimeTypes: string[] | undefined;
+  try {
+    allowedMimeTypes = parseImageMimeTypeList(params.allowedMimeTypes, 'allowedMimeTypes');
+    excludeMimeTypes = parseImageMimeTypeList(params.excludeMimeTypes, 'excludeMimeTypes');
+  } catch (error) {
+    throw new ImageSearchError(error instanceof Error ? error.message : 'Invalid MIME type filter.', 'input');
+  }
   if (params.outputDir !== undefined && (typeof params.outputDir !== 'string' || !params.outputDir.trim())) {
     throw new ImageSearchError('outputDir must be a nonempty directory path.', 'input');
   }
@@ -43,6 +52,8 @@ function input(params: ImageSearchParams): ImageSearchParams {
     query: params.query.trim(),
     ...(params.additionalQueries ? { additionalQueries: params.additionalQueries.map((phrase) => phrase.trim()) } : {}),
     ...(params.objective ? { objective: params.objective.trim() } : {}),
+    ...(allowedMimeTypes !== undefined ? { allowedMimeTypes } : {}),
+    ...(excludeMimeTypes !== undefined ? { excludeMimeTypes } : {}),
   };
 }
 
@@ -104,9 +115,11 @@ export async function searchImagesBulk(params: ImageSearchBulkParams, options: I
       query: item.query,
       ...(item.additionalQueries !== undefined ? { additionalQueries: item.additionalQueries } : {}),
       ...(item.objective !== undefined ? { objective: item.objective } : {}),
-      ...(params.limit !== undefined ? { limit: params.limit } : {}),
-      ...(params.resize !== undefined ? { resize: params.resize } : {}),
-      ...(params.outputDir !== undefined ? { outputDir: params.outputDir } : {}),
+       ...(params.limit !== undefined ? { limit: params.limit } : {}),
+       ...(params.resize !== undefined ? { resize: params.resize } : {}),
+       ...(params.allowedMimeTypes !== undefined ? { allowedMimeTypes: params.allowedMimeTypes } : {}),
+       ...(params.excludeMimeTypes !== undefined ? { excludeMimeTypes: params.excludeMimeTypes } : {}),
+       ...(params.outputDir !== undefined ? { outputDir: params.outputDir } : {}),
     });
     requests.push({ id, request });
   }

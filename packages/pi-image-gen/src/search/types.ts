@@ -36,19 +36,27 @@ export type ImageSearchParams = {
   /** Optional ranking context sent only to Parallel Images. */
   objective?: string;
   limit?: number;
+  /**
+   * Only keep downloaded images whose detected MIME type is in this list.
+   * Entries are normalized (image/jpg -> image/jpeg, image/vnd.microsoft.icon -> image/x-icon).
+   */
+  allowedMimeTypes?: string[];
+  /** Drop downloaded images whose detected MIME type is in this list. Exclude wins over allowed. */
+  excludeMimeTypes?: string[];
   /** Optional exact-sized PNG copy of validated downloads. */
   resize?: ImageResize;
   /** Download directory, relative to options.cwd; default var/pi-image-gen/search. */
   outputDir?: string;
 };
 export const MAX_BULK_SEARCH_ITEMS = 10;
-export type ImageSearchBulkParams = Pick<ImageSearchParams, 'limit' | 'resize' | 'outputDir'> & {
+export type ImageSearchBulkParams = Pick<ImageSearchParams, 'limit' | 'resize' | 'outputDir' | 'allowedMimeTypes' | 'excludeMimeTypes'> & {
   items: Array<Pick<ImageSearchParams, 'query' | 'additionalQueries' | 'objective'> & { id: string }>;
 };
 export type ImageSearchBulkEntry =
   | { id: string; status: 'success'; result: ImageSearchResult }
   | { id: string; status: 'failed' | 'cancelled'; error: string };
 export type ImageSearchBulkResult = { entries: ImageSearchBulkEntry[] };
+/** A rejected candidate was not downloadable, unsupported, or filtered by MIME policy. */
 export type ImageSearchRejection = { imageUrl: string; reason: string };
 /** Provider hints before download validation; not a usable local image yet. */
 export type ImageSearchCandidate = {
