@@ -17,6 +17,7 @@ Each directory under `packages/`, `skills/`, and `services/` is an independent u
 | `packages/pi-loop-monitor` | `@abhishek944/pi-loop-monitor` | publishable; published on npm |
 | `packages/pi-research` | `@abhishek944/pi-research` | publishable; replaces `pi-ask`; not published on npm |
 | `packages/pi-review` | `@abhishek944/pi-review` | publishable; skill-only; not published on npm |
+| `packages/pi-sandbox` | `@abhishek944/pi-sandbox` | publishable; not published on npm |
 | `packages/pi-schedulers` | `@abhishek944/pi-schedulers` | publishable; not published on npm |
 | `packages/pi-tasks` | `@abhishek944/pi-tasks` | publishable; published on npm |
 | `packages/pi-visuals` | `@abhishek944/pi-visuals` | publishable; skill-only; not published on npm |
@@ -44,6 +45,7 @@ The tables below list the current source-of-record surface: registered tool name
 | `@abhishek944/pi-loop-monitor` | Extension | `LoopCreate`, `LoopList`, `LoopUpdate`, `LoopDelete`, `MonitorCreate`, `MonitorList`, `MonitorUpdate`, `MonitorStop` | `/loop`, `/monitors` | — | — |
 | `@abhishek944/pi-research` | Extension + prompt + skills | — | `/ask` | `design-council`, `read-flows`, `research` | `/ask <question>` is a prompt template; the extension adds `/ask on`, `off`, `status`, and `tools` and applies a read-only tool policy. |
 | `@abhishek944/pi-review` | Skill-only | — | — | `agent-review`, `awesome-logging-standards`, `codebase-design`, `no-arbitrary-limits`, `no-unit-tests`, `security-audit`, `ui-ux-qol`, `ui-ux-testing` | No extension code or runtime tools. `ui-ux-testing` has a read-only review mode and an authorized post-implementation fix-or-flag mode; neither grants permission beyond the implementation task or an explicit user selection. `ui-ux-qol` finds and deduplicates small evidence-backed improvements; human selection is required before any fix. |
+| `@abhishek944/pi-sandbox` | Extension + skills | `sandbox_session`, `sandbox_run`, `sandbox_files`, `sandbox_export` | — | `pi-sandbox` | Network-disabled sandbox workspaces with configured artifact export. Providers: E2B and Google Cloud Run Jobs; the core is provider-neutral. |
 | `@abhishek944/pi-schedulers` | Extension + Herdr mod | — | `/schedulers` | — | The scheduler clock lives in a Herdr mod's always-shown bar, so runs happen only while the Herdr app is running: no service, login item or supervisor. On macOS the red close button hides the app and Herdr 0.1.12 exposes no visibility signal, so closing the window does not stop scheduling; quitting does. Runs adopt one tab per run in a Schedulers space; unattended runs need Pi 1.0.4+ and use an explicit tool allowlist with `--no-mcp --no-approve`. |
 | `@abhishek944/pi-tasks` | Extension | `WorkCreate`, `WorkList`, `WorkUpdate`, `WorkDelete`, `TodoCreate`, `TodoList`, `TodoUpdate`, `TodoDelete`, `TaskTimeExport`, `TaskTimeImport` | `/works` | — | `/works` opens the task dashboard and accepts `delegate T<number>`. |
 | `@abhishek944/pi-visuals` | Skill-only | — | — | `archify`, `visual-explainer` | No extension code or runtime tools. |
@@ -57,7 +59,7 @@ The tables below list the current source-of-record surface: registered tool name
 | `pi-web-access` (third-party fork) | `web_enable` (conditional loader), `web_search`, `source_check`, `fetch_content`, `get_search_content` | `/websearch`, `/curator`, `/google-account`, `/search` | — | Default tool names; availability and names follow its own feature configuration and Pi dynamic-tool support. |
 | `@narumitw/pi-usage` | — | `/usage`, `/fast` | — | `/fast` applies only to compatible OpenAI Codex models. Registration is opt-in: `setup --usage-stats` adds the entry only when it is absent, and a default run leaves an existing entry and `pi-usage.json` untouched. |
 
-`pi-sandbox` was retired during the migration; see [MIGRATION.md](MIGRATION.md).
+`pi-sandbox` was restored to `packages/pi-sandbox` from the verified 2026-11-03 retirement backup; it is not published on npm yet.
 
 ### Standalone global skills
 

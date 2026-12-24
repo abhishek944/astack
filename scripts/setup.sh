@@ -37,7 +37,7 @@ USAGE_STATS=0
 NODE_MIN=22.19.0
 NPM_MIN=10.0.0
 PI_MIN=1.4.0
-PACKAGE_ORDER="pi-tasks pi-research pi-loop-monitor pi-decisions pi-classifier pi-herdr pi-firstmate pi-image-gen pi-review pi-visuals pi-grill-me"
+PACKAGE_ORDER="pi-tasks pi-research pi-loop-monitor pi-decisions pi-classifier pi-herdr pi-firstmate pi-image-gen pi-review pi-visuals pi-grill-me pi-sandbox"
 
 usage() {
   cat <<'EOF'
