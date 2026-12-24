@@ -41,6 +41,10 @@
     "./gcloud": {
       "types": "./dist/gcloud.d.ts",
       "import": "./dist/gcloud.js"
+    },
+    "./tools": {
+      "types": "./dist/tools.d.ts",
+      "import": "./dist/tools.js"
     }
   },
   "files": [
