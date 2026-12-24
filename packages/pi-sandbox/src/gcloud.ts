@@ -107,7 +107,10 @@ export function createGCloudProvider(options: GCloudOptions): SandboxProvider {
     if (bytes === null)
       throw new SandboxError("input", "The sandbox file does not exist.");
     if (bytes.byteLength > MAX_FILE_BYTES)
-      throw new SandboxError("input", "File exceeds the 32 MiB transfer limit.");
+      throw new SandboxError(
+        "input",
+        "File exceeds the 32 MiB transfer limit.",
+      );
     return new Uint8Array(bytes);
   }
   return {
@@ -170,17 +173,15 @@ export function createGCloudProvider(options: GCloudOptions): SandboxProvider {
           const [files] = await bucket.getFiles({
             prefix: keyOf(id, path).replace(/\/?$/, "/"),
           });
-          const entries: FileEntry[] = files
-            .slice(0, 200)
-            .map((file) => {
-              const name = file.name.split("/").at(-1) ?? "";
-              return {
-                name: name.slice(0, 200),
-                path: `${path.replace(/\/$/, "")}/${name}`.slice(0, 1000),
-                type: "file",
-                size: Number(file.metadata.size ?? 0),
-              };
-            });
+          const entries: FileEntry[] = files.slice(0, 200).map((file) => {
+            const name = file.name.split("/").at(-1) ?? "";
+            return {
+              name: name.slice(0, 200),
+              path: `${path.replace(/\/$/, "")}/${name}`.slice(0, 1000),
+              type: "file",
+              size: Number(file.metadata.size ?? 0),
+            };
+          });
           return { entries, truncated: files.length > 200 };
         }
         case "mkdir":
@@ -241,7 +242,10 @@ export function createGCloudProvider(options: GCloudOptions): SandboxProvider {
                   name: "PI_SANDBOX_TIMEOUT_MS",
                   value: String(executionTimeoutMs),
                 },
-                { name: "PI_SANDBOX_TEXT_LIMIT", value: String(MAX_TEXT_CHARS) },
+                {
+                  name: "PI_SANDBOX_TEXT_LIMIT",
+                  value: String(MAX_TEXT_CHARS),
+                },
               ],
             },
           ],
