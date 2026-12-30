@@ -47,7 +47,7 @@ async function decideWithRoute(
   apiKey: string,
   options: ClassifyOptions,
 ): Promise<ClassifierResult> {
-  const result = await executeChoices(
+  return executeChoices(
     prepared,
     route,
     choicePolicy(options.settings),
@@ -55,12 +55,6 @@ async function decideWithRoute(
       classifyWithProvider(route, { ...prepared, questions }, apiKey, options.signal),
     options.signal,
   );
-  if (Buffer.byteLength(JSON.stringify(result, null, 2)) > 40 * 1024)
-    throw new ClassifierError(
-      "response",
-      "Classifier result exceeds the 40 KiB tool output limit. Ask fewer questions.",
-    );
-  return result;
 }
 
 async function classifyOnce(

@@ -281,8 +281,6 @@ function questionExtractionResult(
   if (result.citations !== undefined) extracted.citations = result.citations;
   if (result.webGrounding !== undefined) extracted.webGrounding = result.webGrounding;
   if (result.attemptedRoutes !== undefined) extracted.attemptedRoutes = result.attemptedRoutes;
-  if (Buffer.byteLength(JSON.stringify(extracted, null, 2)) > 40 * 1024)
-    throw new ClassifierError("response", "Extraction result exceeds the 40 KiB tool output limit. Ask for fewer or narrower reads.");
   return extracted;
 }
 
@@ -345,8 +343,6 @@ function finalizeExtraction(
   if (providerCost !== undefined) extracted.providerCost = providerCost;
   const text = stateText ?? (prepared.options?.returnStateText && typeof result.state_text === "string" ? result.state_text : undefined);
   if (text !== undefined) extracted.stateText = text;
-  if (Buffer.byteLength(JSON.stringify(extracted, null, 2)) > 40 * 1024)
-    throw new ClassifierError("response", "Extraction result exceeds the 40 KiB tool output limit. Ask for fewer or smaller fields.");
   return extracted;
 }
 

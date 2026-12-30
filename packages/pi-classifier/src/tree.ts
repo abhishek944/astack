@@ -151,7 +151,5 @@ export async function classifyTree(
   }
   if (options.signal?.aborted)
     throw new ClassifierError("aborted", "Classification was cancelled.");
-  if (Buffer.byteLength(JSON.stringify(result, null, 2)) > 40 * 1024)
-    throw new ClassifierError("response", "Tree result exceeds the 40 KiB tool output limit.");
   return result;
 }

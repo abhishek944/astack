@@ -6,7 +6,10 @@ export type JsonErrorDetail = (status: number, body: unknown, apiKey: string) =>
 /** Optional sanitizer for a validated response-header request ID; omitted values fall back to provider-body IDs. */
 export type JsonRequestIdDetail = (value: string, apiKey: string) => string | undefined;
 
-async function readBoundedText(response: Response): Promise<string> {
+const MAX_ERROR_BYTES = 1024 * 1024;
+const MAX_RESPONSE_BYTES = 20 * 1024 * 1024;
+
+async function readBoundedText(response: Response, limit = MAX_RESPONSE_BYTES): Promise<string> {
   const reader = response.body?.getReader();
   if (!reader)
     throw new ClassifierError("response", "Classifier returned an empty response.");
@@ -17,9 +20,12 @@ async function readBoundedText(response: Response): Promise<string> {
       const next = await reader.read();
       if (next.done) break;
       size += next.value.length;
-      if (size > 1024 * 1024) {
+      if (size > limit) {
         await reader.cancel();
-        throw new ClassifierError("response", "Classifier response exceeds 1 MiB.");
+        throw new ClassifierError(
+          "response",
+          `Classifier response exceeds ${Math.round(limit / (1024 * 1024))} MiB.`,
+        );
       }
       chunks.push(next.value);
     }
@@ -81,7 +87,7 @@ export async function postJson(
       let detail: string | undefined;
       if (errorDetail) {
         try {
-          const raw = await readBoundedText(response);
+          const raw = await readBoundedText(response, MAX_ERROR_BYTES);
           if (raw) detail = errorDetail(response.status, JSON.parse(raw), apiKey);
         } catch {
           // Keep the generic error when an error body is absent, oversized or not JSON.

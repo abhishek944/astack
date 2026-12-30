@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.7.1 - 2026-12-30
+
+- Removed the hardcoded 40 KiB tool-output caps from `classify`, `classify_tree`, and both `classify_extract` result paths so programmatic callers and large choice probability maps are not discarded after a successful provider response.
+- Raised the HTTP transport response body limit on successful responses from 1 MiB to 20 MiB (matching the encoded request envelope) while keeping the 1 MiB bound on provider error bodies.
+
 ## 0.7.0 - 2026-12-03
 
 - Separated the two tool surfaces. `classify` now accepts classification decisions only (`bool`, `choice`, `multi_choice`, `score`) and rejects `text`, `number`, `date`, `spans`, `boxes`, `box`, `locate`, `estimate` and Inception `extract` locally with a pointer to `classify_extract`.
