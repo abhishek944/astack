@@ -9,17 +9,22 @@ import { DEFAULT_SEARCH_OUTPUT_DIR } from '../output-defaults.js';
 import { inspectRaster, RasterError, resizeRaster } from '../node/raster.js';
 import type { ImageSearchCandidate, ImageSearchImage, ImageSearchParams, ImageSearchRejection } from './types.js';
 
-/** Materialize every search result. Provider order and source/license metadata survive. */
+const DOWNLOAD_CONCURRENCY = 5;
+
+/** Materialize every search result with bounded concurrency. Provider order and metadata survive. */
 export async function downloadSearchImages(
   candidates: ImageSearchCandidate[], params: ImageSearchParams, cwd: string, signal: AbortSignal,
 ): Promise<{ images: ImageSearchImage[]; rejected: ImageSearchRejection[] }> {
-  const images: ImageSearchImage[] = [];
-  const rejected: ImageSearchRejection[] = [];
   const saved: string[] = [];
+  const results = new Array<{ image?: ImageSearchImage; rejection?: ImageSearchRejection }>(candidates.length);
   const directory = resolve(cwd, params.outputDir ?? DEFAULT_SEARCH_OUTPUT_DIR);
-  try {
-    for (const [index, candidate] of candidates.entries()) {
+  let nextIndex = 0;
+  const worker = async (): Promise<void> => {
+    while (true) {
       signal.throwIfAborted();
+      const index = nextIndex++;
+      if (index >= candidates.length) return;
+      const candidate = candidates[index]!;
       const deadline = AbortSignal.timeout(10_000);
       const candidateSignal = AbortSignal.any([signal, deadline]);
       const created: string[] = [];
@@ -34,7 +39,7 @@ export async function downloadSearchImages(
         const original = await inspectRaster(bytes);
         const policyRejection = imageMimePolicyRejection(original.mimeType, params);
         if (policyRejection) {
-          rejected.push({ imageUrl: candidate.imageUrl, reason: policyRejection });
+          results[index] = { rejection: { imageUrl: candidate.imageUrl, reason: policyRejection } };
           continue;
         }
         const resized = params.resize ? await resizeRaster(bytes, params.resize) : undefined;
@@ -51,19 +56,37 @@ export async function downloadSearchImages(
         }
         candidateSignal.throwIfAborted();
         const final = resized ?? original;
-        images.push({ ...candidate, path, mimeType: final.mimeType,
-          // Source dimensions stay separate from independently measured local-file dimensions.
-          dimensions: { width: final.width, height: final.height },
-          ...(resized ? { originalPath } : {}) });
         saved.push(...created);
+        results[index] = {
+          image: {
+            ...candidate, path, mimeType: final.mimeType,
+            // Source dimensions stay separate from independently measured local-file dimensions.
+            dimensions: { width: final.width, height: final.height },
+            ...(resized ? { originalPath } : {}),
+          },
+        };
       } catch (error) {
         await Promise.all(created.map((path) => unlink(path).catch(() => {})));
         signal.throwIfAborted();
-        rejected.push({ imageUrl: candidate.imageUrl, reason: deadline.aborted ? 'Image download or processing timed out.'
-          : error instanceof RasterError ? error.message : 'Image could not be safely downloaded, decoded or saved.' });
+        results[index] = {
+          rejection: {
+            imageUrl: candidate.imageUrl,
+            reason: deadline.aborted ? 'Image download or processing timed out.'
+              : error instanceof RasterError ? error.message : 'Image could not be safely downloaded, decoded or saved.',
+          },
+        };
       }
     }
+  };
+  try {
+    await Promise.all(Array.from({ length: Math.min(DOWNLOAD_CONCURRENCY, candidates.length) }, worker));
     signal.throwIfAborted();
+    const images: ImageSearchImage[] = [];
+    const rejected: ImageSearchRejection[] = [];
+    for (const entry of results) {
+      if (entry?.image) images.push(entry.image);
+      else if (entry?.rejection) rejected.push(entry.rejection);
+    }
     return { images, rejected };
   } catch (error) {
     await Promise.all(saved.map((path) => unlink(path).catch(() => {})));
