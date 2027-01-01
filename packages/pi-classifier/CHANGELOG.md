@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.7.3 - 2027-01-02
+
+- Added `jev-1.16` (text-only, `$0.042` per million input tokens, `$0` output) to the built-in `opencode-go` route.
+
 ## 0.7.2 - 2027-01-01
 
 - Added built-in per-request USD pricing (`$0.001` per request / `$1.00` per 1,000 requests) for `parallel-api` / `parallel-decisions` on the official `https://api.parallel.ai/v1` endpoint and optional `perRequest` support in pricing overrides, so `estimateCost` returns `status: "estimated"` instead of `unknown_pricing`.

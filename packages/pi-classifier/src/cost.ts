@@ -51,6 +51,7 @@ const PRICES: Record<string, Record<string, TokenPricing>> = {
     },
   },
   "opencode-go": {
+    "jev-1.16": { inputPerMillion: 0.042, outputPerMillion: 0 },
     "jev-1.14": { inputPerMillion: 0.042, outputPerMillion: 0 },
     "gemini-decision-1": { inputPerMillion: 0.1, outputPerMillion: 0 },
     "gpt-6-luna-decision": {

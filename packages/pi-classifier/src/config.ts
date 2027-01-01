@@ -178,6 +178,7 @@ export const BUILT_INS = [
     credentialProvider: "opencode-go",
     envVar: "OPENCODE_API_KEY",
     models: [
+      { id: "jev-1.16", input: ["text"] },
       { id: "jev-1.14", input: ["text"] },
       { id: "gemini-decision-1", input: ["text"] },
       { id: "gpt-6-luna-decision", input: ["text"] },
