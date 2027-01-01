@@ -228,12 +228,13 @@ export interface ModelDefinition {
   shutdown?: string;
 }
 
-/** USD per million tokens. Cache counts, when reported, are part of input tokens. */
+/** USD per million tokens, or flat USD per request when `perRequest` is set. Cache counts, when reported, are part of input tokens. */
 export type TokenPricing = {
   inputPerMillion: number;
   outputPerMillion: number;
   cachedInputPerMillion?: number;
   cacheWritePerMillion?: number;
+  perRequest?: number;
 };
 
 export type ClassifierCost =

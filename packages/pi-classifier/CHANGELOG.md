@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.7.2 - 2027-01-01
+
+- Added built-in per-request USD pricing (`$0.001` per request / `$1.00` per 1,000 requests) for `parallel-api` / `parallel-decisions` on the official `https://api.parallel.ai/v1` endpoint and optional `perRequest` support in pricing overrides, so `estimateCost` returns `status: "estimated"` instead of `unknown_pricing`.
+
 ## 0.7.1 - 2026-12-30
 
 - Removed the hardcoded 40 KiB tool-output caps from `classify`, `classify_tree`, and both `classify_extract` result paths so programmatic callers and large choice probability maps are not discarded after a successful provider response.

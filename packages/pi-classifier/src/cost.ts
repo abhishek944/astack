@@ -43,6 +43,13 @@ const PRICES: Record<string, Record<string, TokenPricing>> = {
     "subq-snap-1.2": { inputPerMillion: 0.04, outputPerMillion: 0 },
     "subq-snap-latest": { inputPerMillion: 0.04, outputPerMillion: 0 },
   },
+  parallel: {
+    "parallel-decisions": {
+      inputPerMillion: 0,
+      outputPerMillion: 0,
+      perRequest: 0.001,
+    },
+  },
   "opencode-go": {
     "jev-1.14": { inputPerMillion: 0.042, outputPerMillion: 0 },
     "gemini-decision-1": { inputPerMillion: 0.1, outputPerMillion: 0 },
@@ -86,6 +93,7 @@ export function resolvePricing(
         "outputPerMillion",
         "cachedInputPerMillion",
         "cacheWritePerMillion",
+        "perRequest",
       ];
       if (
         !isRecord(value) ||
@@ -98,7 +106,7 @@ export function resolvePricing(
       )
         throw new ClassifierError(
           "configuration",
-          "Model pricing requires finite, non-negative inputPerMillion and outputPerMillion USD rates, with optional cachedInputPerMillion and cacheWritePerMillion.",
+          "Model pricing requires finite, non-negative inputPerMillion and outputPerMillion USD rates, with optional cachedInputPerMillion, cacheWritePerMillion and perRequest.",
         );
       const rates: TokenPricing = {
         inputPerMillion: value.inputPerMillion,
@@ -108,6 +116,7 @@ export function resolvePricing(
         rates.cachedInputPerMillion = value.cachedInputPerMillion;
       if (validRate(value.cacheWritePerMillion))
         rates.cacheWritePerMillion = value.cacheWritePerMillion;
+      if (validRate(value.perRequest)) rates.perRequest = value.perRequest;
       return { rates, source: "configured" };
     }
   }
@@ -117,6 +126,7 @@ export function resolvePricing(
     (provider === "perplexity" && baseUrl === "https://api.perplexity.ai/v1") ||
     (provider === "liquid" && baseUrl === "https://api.liquid.ai/decisions/v1") ||
     (provider === "subq" && baseUrl === "https://api.subq.ai") ||
+    (provider === "parallel" && baseUrl === "https://api.parallel.ai/v1") ||
     (provider === "opencode-go" &&
       baseUrl === "https://opencode.ai/inference/go/systemone/v1") ||
     ((provider === "cloudflare" || provider === "clairic") &&
@@ -160,6 +170,23 @@ export function estimateCost(
   usage: unknown,
 ): ClassifierCost {
   if (!route.pricing) return unavailable("unknown_pricing");
+  if (
+    route.pricing.rates.perRequest !== undefined &&
+    route.pricing.rates.inputPerMillion === 0 &&
+    route.pricing.rates.outputPerMillion === 0
+  ) {
+    const total = route.pricing.rates.perRequest;
+    if (!Number.isFinite(total)) return unavailable("calculation_overflow");
+    return {
+      status: "estimated",
+      currency: "USD",
+      input: total,
+      output: 0,
+      total,
+      rates: { ...route.pricing.rates },
+      source: route.pricing.source,
+    };
+  }
   if (!isRecord(usage) || usage.input_tokens === undefined)
     return unavailable("missing_usage");
   const inputTokens = tokenCount(usage.input_tokens);
